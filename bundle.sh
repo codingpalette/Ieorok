@@ -8,6 +8,9 @@ bundle="$app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources"
 cp target/release/ieorok "$bundle/MacOS/ieorok.new"
 mv "$bundle/MacOS/ieorok.new" "$bundle/MacOS/ieorok"
+swiftc -parse-as-library -O -target arm64-apple-macos26.0 src/LocalAI.swift -o "$bundle/MacOS/IeorokAI.new"
+mv "$bundle/MacOS/IeorokAI.new" "$bundle/MacOS/IeorokAI"
+codesign --force --sign - "$bundle/MacOS/IeorokAI"
 cat > "$bundle/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

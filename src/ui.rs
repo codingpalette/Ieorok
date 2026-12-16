@@ -2,6 +2,7 @@ use super::*;
 use gpui::prelude::FluentBuilder;
 use gpui_component::{Icon, IconName, input::Input};
 use script::stamp;
+mod automation;
 mod writer_panel;
 
 const INK: u32 = 0x1b2430;

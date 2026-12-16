@@ -1,4 +1,6 @@
+mod ai;
 mod assistant;
+mod automation;
 mod bots;
 mod player;
 mod script;
@@ -39,6 +41,7 @@ struct Studio {
     dirty: bool,
     undo_delete: Option<Cue>,
     assistant: Option<assistant::Panel>,
+    hooks: std::collections::HashMap<String, ai::Hook>,
 }
 
 impl Studio {
@@ -62,6 +65,7 @@ impl Studio {
             dirty: false,
             undo_delete: None,
             assistant: None,
+            hooks: Default::default(),
         };
         let path = std::env::args_os()
             .nth(1)

@@ -19,6 +19,8 @@ pub enum Picker {
 }
 
 pub struct Panel {
+    pub page: crate::automation::Page,
+    pub job: Option<crate::automation::Running>,
     pub ms: u64,
     pub image: Option<Arc<Image>>,
     pub loading: bool,
@@ -116,6 +118,8 @@ impl Studio {
             });
         });
         self.assistant = Some(Panel {
+            page: crate::automation::Page::Scene,
+            job: None,
             ms,
             image: None,
             loading: true,

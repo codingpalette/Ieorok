@@ -15,6 +15,9 @@ fn section(title: &'static str) -> Div {
 
 impl Studio {
     pub(super) fn writer_panel(&self, p: &Panel, cx: &mut Context<Self>) -> Div {
+        if let Some(view) = self.work_panel(p, cx) {
+            return view;
+        }
         if !matches!(p.picker, Picker::Closed) {
             return self.bot_picker(p, cx);
         }
@@ -35,6 +38,11 @@ impl Studio {
                     .rounded_md(),
             )
             .child(div().flex_1())
+            .child(
+                button("engine-settings", self.engine_name(p), false)
+                    .child(icon(IconName::ChevronDown))
+                    .on_click(cx.listener(|s, _, w, cx| s.setup_engine(w, cx))),
+            )
             .child(
                 button("writer-close", "닫기", false)
                     .on_click(cx.listener(|s, _, w, cx| s.close_assistant(w, cx))),
@@ -261,7 +269,21 @@ impl Studio {
                     .gap_2()
                     .when(p.responses.is_empty() && p.image.is_some(), |d| {
                         d.child(
-                            button("open-bot", "Grok Bot 열기", true)
+                            button(
+                                "auto-scene",
+                                if self.engine_name(p) == "Mac AI" {
+                                    "Mac AI 추천"
+                                } else {
+                                    "루틴 요청"
+                                },
+                                true,
+                            )
+                            .h(px(42.))
+                            .flex_1()
+                            .on_click(cx.listener(|s, _, _, cx| s.recommend(cx))),
+                        )
+                        .child(
+                            button("open-bot", "Grok Bot 열기", false)
                                 .h(px(42.))
                                 .flex_1()
                                 .on_click(cx.listener(|s, _, _, cx| s.copy_scene(true, cx))),

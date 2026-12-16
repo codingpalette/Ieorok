@@ -123,7 +123,7 @@ impl Book {
         *self = next;
         Ok(())
     }
-    fn active(&self) -> Option<&Profile> {
+    pub fn active(&self) -> Option<&Profile> {
         self.selected.and_then(|i| self.entries.get(i))
     }
     pub fn label(&self) -> &str {
