@@ -18,6 +18,7 @@ impl Studio {
     pub(super) fn engine_name(&self, p: &Panel) -> &'static str {
         match self.engine(p) {
             Engine::Mac => "Mac AI",
+            Engine::Codex => "Codex",
             Engine::Bot(_) => "Grok 루틴",
         }
     }
@@ -170,6 +171,11 @@ impl Studio {
                     } else {
                         "이어서 생성"
                     };
+                    if matches!(self.engine(p), Engine::Codex) {
+                        body = body.child(help(format!(
+                            "Codex에 최대 {count}회 요청해요. 각 장면 이미지와 요청문이 전송돼요."
+                        )));
+                    }
                     if matches!(self.engine(p), Engine::Bot(_)) {
                         body=body.child(help(format!("선택한 루틴에 장면과 요청문을 최대 {count}회 전달해요. 그록봇 사용량이 차감될 수 있어요.")));
                     }
@@ -269,8 +275,8 @@ impl Studio {
                 title = "참고 유튜브";
                 let guide = if p.ref_error {
                     "참고 영상 목록을 읽지 못했어요. 저장 파일을 확인하세요."
-                } else if matches!(self.engine(p), Engine::Mac) {
-                    "URL만 입력하면 yt-dlp로 공개 자막을 찾아요. 자막을 붙여넣으면 Mac에서 바로 분석해요."
+                } else if !matches!(self.engine(p), Engine::Bot(_)) {
+                    "URL만 입력하면 yt-dlp로 공개 자막을 찾아요. 자막을 붙여넣으면 선택한 AI가 분석해요."
                 } else {
                     "선택한 루틴이 링크 또는 입력한 자막 표본을 읽고 분석해요."
                 };
@@ -350,6 +356,9 @@ impl Studio {
                 title = "자동 추천 설정";
                 body=body.child(bold().child(format!("사용 중  ·  {}",self.engine_name(p))))
                     .child(help("Mac AI는 Apple Intelligence로 이 기기에서 처리해요. macOS 27부터 이미지를 직접 분석하고, 26에서는 인식한 글자와 장면 분류를 활용해요."))
+                    .child(bold().child("Codex CLI"))
+                    .child(help("이 Mac에 로그인한 Codex로 캡처와 요청문 또는 자막 표본을 보내요. Codex 사용량이 차감될 수 있어요."))
+                    .child(button("select-codex","Codex 사용",false).flex_shrink_0().on_click(cx.listener(|s,_,w,cx|s.choose_codex(w,cx))))
                     .child(bold().child(format!("그록봇 루틴  ·  {}",p.bots.label())))
                     .child(help("선택한 Bot에 아래 설정문을 보내 웹훅 루틴을 만드세요. Bot의 Mac 파일 접근 권한이 필요해요."))
                     .child(button("copy-guide","루틴 설정문 복사",false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|{

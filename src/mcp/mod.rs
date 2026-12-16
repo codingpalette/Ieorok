@@ -99,7 +99,7 @@ fn line(text: &str) -> Result<String, String> {
     }
     Ok(s)
 }
-fn clean_lines(lines: Vec<String>) -> Result<Vec<String>, String> {
+pub(crate) fn clean_lines(lines: Vec<String>) -> Result<Vec<String>, String> {
     if !(1..=5).contains(&lines.len()) {
         return Err("대사 후보는 1~5개까지 받을 수 있어요.".into());
     }

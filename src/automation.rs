@@ -135,11 +135,7 @@ impl Studio {
     }
 
     pub fn engine(&self, p: &Panel) -> Engine {
-        self.hooks
-            .get(&p.route())
-            .cloned()
-            .map(Engine::Bot)
-            .unwrap_or(Engine::Mac)
+        self.engines.get(&p.route()).cloned().unwrap_or(Engine::Mac)
     }
 
     pub fn ai_page(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
@@ -164,6 +160,17 @@ impl Studio {
         self.ai_page(Page::Setup { url, key }, w, cx);
     }
 
+    pub fn choose_codex(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.assistant else { return };
+        if codex::binary().is_none() {
+            p.status =
+                "이 Mac에서 Codex CLI를 찾지 못했어요. 설치 후 codex login을 실행하세요.".into();
+            cx.notify();
+            return;
+        }
+        self.engines.insert(p.route(), Engine::Codex);
+        self.ai_page(Page::Scene, w, cx);
+    }
     pub fn set_engine(&mut self, bot: bool, w: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = &mut self.assistant else { return };
         let Page::Setup { url, key } = &p.page else {
@@ -172,7 +179,7 @@ impl Studio {
         if bot {
             match ai::Hook::new(&url.read(cx).value(), &key.read(cx).value()) {
                 Ok(hook) => {
-                    self.hooks.insert(p.route(), hook);
+                    self.engines.insert(p.route(), Engine::Bot(hook));
                 }
                 Err(e) => {
                     p.status = e;
@@ -181,7 +188,7 @@ impl Studio {
                 }
             }
         } else {
-            self.hooks.remove(&p.route());
+            self.engines.remove(&p.route());
         }
         self.ai_page(Page::Scene, w, cx);
     }
@@ -189,7 +196,7 @@ impl Studio {
     pub fn cancel_ai(&mut self, cx: &mut Context<Self>) {
         if let Some(p) = &mut self.assistant {
             p.job = None;
-            p.status = if self.hooks.contains_key(&p.route()) {
+            p.status = if matches!(self.engines.get(&p.route()), Some(Engine::Bot(_))) {
                 "이어록에서 중지했어요. 이미 접수된 외부 루틴은 계속될 수 있어요."
             } else if matches!(p.page, Page::Draft(_)) {
                 "중지했어요. 완료된 구간은 저장돼 있어요."
@@ -218,6 +225,7 @@ impl Studio {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let progress = match &engine {
+            Engine::Codex => "Codex에 장면을 전달했어요. 대사 5개를 기다리고 있어요.",
             Engine::Mac => "Mac에서 다섯 장면을 분석하고 있어요.",
             Engine::Bot(_) => "그록봇에 요청 중입니다. 필요한 경우 로컬 파일 접근을 승인하세요.",
         }

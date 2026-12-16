@@ -15,6 +15,7 @@ pub struct Hook {
 #[derive(Clone)]
 pub enum Engine {
     Mac,
+    Codex,
     Bot(Hook),
 }
 #[derive(Clone, Copy, serde::Serialize)]
@@ -190,6 +191,7 @@ impl Engine {
         let start = Instant::now();
         check()?;
         match self {
+            Self::Codex => return crate::codex::run(dir, prompt, image.is_some(), mode, stop),
             Self::Mac => {
                 let mut proc = Command::new(helper()?)
                     .arg(dir)

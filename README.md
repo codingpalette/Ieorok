@@ -4,6 +4,12 @@
 
 **[최신 버전 다운로드](https://github.com/codingpalette/Ieorok/releases/latest)** · [사용 설명서](DESKTOP.md) · [변경 이력](CHANGELOG.md) · [버전 관리와 배포](RELEASING.md)
 
+## 이어록에서 Codex에 직접 요청하기
+
+Codex CLI에 로그인한 Mac에서 **⌘ J → 상단 Mac AI → Codex 사용**을 선택하세요. **Codex 추천**을 누르면 장면 이미지와 요청문을 Codex에 보내고, 후보 5개를 해당 시점에서 검토할 수 있습니다. MCP 공유 설정은 필요하지 않습니다. 영상 전체 파일은 보내지 않습니다.
+
+전체 초안은 구간마다 요청합니다. 참고 유튜브는 자막 표본을 보냅니다. 선택한 AI는 이 세션에서 Bot별로 기억합니다. Codex 사용량이 발생하며, 작업을 중지해도 이미 전송된 요청은 취소되지 않을 수 있습니다. 실행 오류가 나면 터미널에서 `codex --version`과 `codex login status`를 확인하세요.
+
 ## 설치
 
 1. [최신 릴리스](https://github.com/codingpalette/Ieorok/releases/latest)의 **Assets**에서 파일명이 `-macOS-arm64.dmg`로 끝나는 파일을 받으세요.

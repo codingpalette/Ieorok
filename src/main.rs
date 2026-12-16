@@ -2,6 +2,7 @@ mod ai;
 mod assistant;
 mod automation;
 mod bots;
+mod codex;
 mod draft;
 mod mcp;
 mod player;
@@ -45,7 +46,7 @@ struct Studio {
     undo_delete: Option<Cue>,
     assistant: Option<assistant::Panel>,
     sharing: Option<mcp::Sharing>,
-    hooks: std::collections::HashMap<(String, String), ai::Hook>,
+    engines: std::collections::HashMap<(String, String), ai::Engine>,
 }
 
 impl Studio {
@@ -70,7 +71,7 @@ impl Studio {
             undo_delete: None,
             assistant: None,
             sharing: None,
-            hooks: Default::default(),
+            engines: Default::default(),
         };
         let path = std::env::args_os()
             .nth(1)

@@ -241,7 +241,7 @@ impl Studio {
                 if let Some(key) = previous
                     && key != p.route()
                 {
-                    self.hooks.remove(&key);
+                    self.engines.remove(&key);
                 }
                 self.show_picker(
                     if removing {

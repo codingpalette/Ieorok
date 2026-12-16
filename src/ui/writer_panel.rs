@@ -292,10 +292,10 @@ impl Studio {
                         d.child(
                             button(
                                 "auto-scene",
-                                if self.engine_name(p) == "Mac AI" {
-                                    "Mac AI 추천"
-                                } else {
-                                    "루틴 요청"
+                                match self.engine(p) {
+                                    ai::Engine::Mac => "Mac AI 추천",
+                                    ai::Engine::Bot(_) => "루틴 요청",
+                                    ai::Engine::Codex => "Codex 추천",
                                 },
                                 true,
                             )

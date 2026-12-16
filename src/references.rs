@@ -183,13 +183,13 @@ pub fn analyze(
     stop: &AtomicBool,
 ) -> Result<Reference> {
     let url = canonical(raw)?;
-    let (title, source) = if transcript.trim().is_empty() && matches!(engine, Engine::Mac) {
+    let (title, source) = if transcript.trim().is_empty() && !matches!(engine, Engine::Bot(_)) {
         fetch(&url, stop)?
     } else {
         (String::new(), transcript.to_owned())
     };
     let lines = clean(&source);
-    if lines.is_empty() && (!source.trim().is_empty() || matches!(engine, Engine::Mac)) {
+    if lines.is_empty() && (!source.trim().is_empty() || !matches!(engine, Engine::Bot(_))) {
         return Err("분석할 자막 문장이 없어요.".into());
     }
     let material = if lines.is_empty() {
