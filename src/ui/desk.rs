@@ -118,6 +118,7 @@ impl Studio {
                             .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
                     ),
             )
+            .child(Input::new(&d.search).w_full())
             .child(folders)
             .child(
                 row()
@@ -168,7 +169,22 @@ impl Studio {
                 .border_color(rgb(BORDER))
                 .child(label(folder.to_owned()).truncate().flex_1().min_w_0())
                 .when(!e.note.trashed, |bar| {
-                    bar.child(button("move", "폴더 이동", false).on_click(cx.listener(
+                    bar.child(
+                        button("copy-link", "링크 복사", false).on_click(cx.listener(
+                            |s, _, _, cx| {
+                                if let Some(d) = &mut s.desk
+                                    && let Some(e) = &d.editor
+                                {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(e.note.link()));
+                                    d.error =
+                                        "노트 링크를 복사했어요. 다른 노트 본문에 붙여넣으세요."
+                                            .into();
+                                    cx.notify();
+                                }
+                            },
+                        )),
+                    )
+                    .child(button("move", "폴더 이동", false).on_click(cx.listener(
                         |s, _, _, cx| {
                             if let Some(e) = s.desk.as_mut().and_then(|d| d.editor.as_mut()) {
                                 e.moving = !e.moving;
@@ -316,6 +332,41 @@ impl Studio {
                     );
             }
             pane = pane.child(page);
+            let tags = crate::search::tags(&e.note.body);
+            if !e.note.trashed && (!tags.is_empty() || !d.links.is_empty()) {
+                pane = pane.child(
+                    row()
+                        .id("links")
+                        .overflow_x_scroll()
+                        .h(px(44.))
+                        .flex_shrink_0()
+                        .px_5()
+                        .gap_2()
+                        .children(tags.into_iter().enumerate().map(|(i, tag)| {
+                            div()
+                                .id(("tag", i))
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgb(PALE))
+                                .text_color(rgb(BLUE))
+                                .cursor_pointer()
+                                .flex_shrink_0()
+                                .child(tag.clone())
+                                .on_click(cx.listener(move |s, _, w, cx| s.find_tag(&tag, w, cx)))
+                        }))
+                        .children(d.links.iter().enumerate().map(|(i, (id, title))| {
+                            let id = id.clone();
+                            div()
+                                .id(("linked", i))
+                                .flex_shrink_0()
+                                .text_color(rgb(BLUE))
+                                .cursor_pointer()
+                                .child(title.clone())
+                                .on_click(cx.listener(move |s, _, w, cx| s.select_note(&id, w, cx)))
+                        })),
+                );
+            }
         } else {
             pane = pane.child(
                 column()
@@ -323,7 +374,9 @@ impl Studio {
                     .items_center()
                     .justify_center()
                     .gap_3()
-                    .child(bold().text_size(px(22.)).child(if d.scope == Scope::Trash {
+                    .child(bold().text_size(px(22.)).child(if !d.query.is_empty() {
+                        "검색 결과가 없어요"
+                    } else if d.scope == Scope::Trash {
                         "휴지통이 비어 있어요"
                     } else {
                         "첫 노트를 작성해 보세요"

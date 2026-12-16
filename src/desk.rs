@@ -16,13 +16,22 @@ pub struct Desk {
     pub folders: Vec<(i64, String)>,
     pub items: Vec<Note>,
     pub editor: Option<Editor>,
+    pub search: Entity<InputState>,
+    pub query: String,
+    pub links: Vec<(String, String)>,
+    _watch_search: Subscription,
     pub new_folder: Entity<InputState>,
     pub error: String,
 }
 impl Desk {
     fn refresh(&mut self) -> Result<(), String> {
         self.folders = self.db.folders()?;
-        self.items = self.db.list(self.scope)?;
+        self.items = self.db.search(self.scope, &self.query)?;
+        self.links = if let Some(e) = &self.editor {
+            self.db.links(&e.note)?
+        } else {
+            vec![]
+        };
         Ok(())
     }
     fn sync(&mut self, cx: &App) -> Result<(), String> {
@@ -71,7 +80,24 @@ impl Studio {
         self.cues.clear();
         self.edit = None;
         let new_folder = cx.new(|cx| InputState::new(w, cx).placeholder("새 폴더 이름"));
+        let search =
+            cx.new(|cx| InputState::new(w, cx).placeholder("검색 · 제목, 본문, 대사, #태그"));
+        let watch = cx.subscribe(&search, |s, field, ev, cx| {
+            if matches!(ev, InputEvent::Change)
+                && let Some(d) = &mut s.desk
+            {
+                d.query = field.read(cx).value().to_string();
+                if let Err(e) = d.refresh() {
+                    d.error = e;
+                }
+                cx.notify();
+            }
+        });
         self.desk = Some(Desk {
+            search,
+            query: String::new(),
+            links: vec![],
+            _watch_search: watch,
             db,
             new_folder,
             scope: Scope::All,
@@ -137,6 +163,8 @@ impl Studio {
             return;
         }
         let Some(d) = &mut self.desk else { return };
+        d.query.clear();
+        d.search.update(cx, |v, cx| v.set_value("", w, cx));
         let f = match d.scope {
             Scope::Folder(id) => Some(id),
             _ => {
@@ -168,6 +196,7 @@ impl Studio {
                 return;
             }
         };
+        d.links = d.db.links(&note).unwrap_or_default();
         let title = cx.new(|cx| {
             InputState::new(w, cx)
                 .default_value(note.title.clone())
@@ -178,7 +207,9 @@ impl Studio {
                 .default_value(note.body.clone())
                 .multi_line(true)
                 .soft_wrap(true)
-                .placeholder("Markdown으로 내용을 작성하세요.")
+                .placeholder(
+                    "Markdown으로 작성하세요. #태그 또는 [[노트 제목]]으로 연결할 수 있어요.",
+                )
         });
         let watch = [&title, &body]
             .into_iter()
@@ -240,6 +271,18 @@ impl Studio {
             d.scope = folder.map_or(Scope::All, Scope::Folder);
             d.editor = None;
             self.select_note(&note.id, w, cx)
+        }
+    }
+    pub fn find_tag(&mut self, tag: &str, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(d) = &mut self.desk {
+            d.scope = Scope::All;
+            d.search
+                .update(cx, |v, cx| v.set_value(tag.to_owned(), w, cx));
+            d.query = tag.to_owned();
+            if let Err(e) = d.refresh() {
+                d.error = e;
+            }
+            cx.notify();
         }
     }
     pub fn open_video_note(&mut self, ms: u64, w: &mut Window, cx: &mut Context<Self>) {

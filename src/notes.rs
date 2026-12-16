@@ -147,6 +147,7 @@ mod tests {
         crate::library::save(&p, br#"[{"ms":1201,"text":"hello"}]"#).unwrap();
         crate::library::attach(tmp.path(), &movie).unwrap();
         assert_eq!(db.cues(&n.id).unwrap()[0].ms, 1201);
+        assert_eq!(db.search(Scope::All, "hello").unwrap().len(), 1);
         let n = db.get(&n.id).unwrap();
         assert_eq!(n.body, "설정");
         assert_eq!(n.title, "새 제목");

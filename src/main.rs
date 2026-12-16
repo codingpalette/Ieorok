@@ -13,6 +13,7 @@ mod profiles;
 mod references;
 mod remote;
 mod script;
+mod search;
 mod setup;
 mod tunnel;
 mod ui;
@@ -499,6 +500,11 @@ impl Studio {
         let cmd = key.modifiers.platform;
         if self.desk.is_some() {
             match key.key.as_str() {
+                "f" if cmd => {
+                    if let Some(d) = &self.desk {
+                        d.search.update(cx, |v, cx| v.focus(window, cx))
+                    }
+                }
                 "n" if cmd => self.new_note(window, cx),
                 "o" if cmd => self.choose(false, window, cx),
                 "s" if cmd => {
