@@ -29,7 +29,7 @@ pub struct Sharing {
     scenes: Scenes,
     pub last: Option<&'static str>,
     _task: Task<()>,
-    _lock: fs::File,
+    _lock: SocketLock,
 }
 
 impl Drop for Sharing {
@@ -40,7 +40,14 @@ impl Drop for Sharing {
 
 // A private per-user socket, never a TCP listener. Only one GUI owns it.
 // A leftover socket after a crash may be replaced only while holding the lock.
-fn bind(dir: PathBuf) -> io::Result<(fs::File, Async<UnixListener>)> {
+struct SocketLock(fs::File);
+impl Drop for SocketLock {
+    fn drop(&mut self) {
+        // A concurrently forked child can briefly keep the file description alive.
+        let _ = self.0.unlock();
+    }
+}
+fn bind(dir: PathBuf) -> io::Result<(SocketLock, Async<UnixListener>)> {
     fs::DirBuilder::new()
         .mode(0o700)
         .recursive(true)
@@ -55,6 +62,7 @@ fn bind(dir: PathBuf) -> io::Result<(fs::File, Async<UnixListener>)> {
         .write(true)
         .open(dir.join("lock"))?;
     lock.try_lock()?;
+    let lock = SocketLock(lock);
     let path = dir.join("editor.sock");
     if let Ok(meta) = path.symlink_metadata() {
         if !meta.file_type().is_socket() {
@@ -368,7 +376,7 @@ mod tests {
         assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o077, 0);
         assert!(bind(dir.clone()).is_err());
         drop(binding);
-        assert!(bind(dir.clone()).is_ok());
+        drop(bind(dir.clone()).unwrap());
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(bind(dir).is_err());
     }
