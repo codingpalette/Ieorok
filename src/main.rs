@@ -461,7 +461,9 @@ fn main() {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_min_size: Some(size(px(920.), px(550.))),
                     titlebar: Some(TitlebarOptions {
-                        title: Some("이어록  ·  대사 편집기".into()),
+                        title: Some(
+                            concat!("이어록  ·  대사 편집기  v", env!("CARGO_PKG_VERSION")).into(),
+                        ),
                         ..Default::default()
                     }),
                     ..Default::default()

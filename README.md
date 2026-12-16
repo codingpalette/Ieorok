@@ -1,4 +1,12 @@
-# AI 비서 연동 노트 앱
+# 이어록 · 롱폼 대사 편집기
+
+GPUI와 Rust로 만든 Apple Silicon Mac용 앱입니다. 영상을 보다가 **⌘ Enter**를 누르면 재생 시간을 기록하고 대사를 입력할 수 있습니다.
+
+[최신 버전 다운로드](https://github.com/codingpalette/Ieorok/releases/latest) · [사용 방법](DESKTOP.md) · [변경 이력](CHANGELOG.md) · [버전 관리와 배포](RELEASING.md)
+
+릴리스에서 `.dmg` 파일을 열고 이어록을 Applications로 드래그하세요. 로컬 서명만 적용했으며 Apple 공증은 받지 않았습니다. [macOS의 앱 열기 안내](https://support.apple.com/ko-kr/102445)를 참고하세요.
+
+## 초기 기획 · AI 비서 연동 노트 앱
 
 닷과 대화하다가 “이거 노트에 저장해 줘”라고 하면 노트가 생긴다. 나중에 그록봇에게 제목이나 키워드를 말하면 같은 노트의 본문과 원본 링크를 찾을 수 있다. 두 비서는 사용자가 연결한 하나의 노트 계정을 사용한다.
 
