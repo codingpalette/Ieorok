@@ -1,0 +1,188 @@
+use super::*;
+use std::sync::Arc;
+
+unsafe extern "C" {
+    fn grok_bot_available() -> bool;
+}
+
+pub struct Panel {
+    pub ms: u64,
+    pub image: Option<Arc<Image>>,
+    pub loading: bool,
+    pub bot: Entity<InputState>,
+    pub notes: Entity<InputState>,
+    pub preview: bool,
+    pub responses: Vec<String>,
+    pub status: String,
+    _watchers: Vec<Subscription>,
+    _capture: Task<()>,
+}
+
+impl Panel {
+    pub fn request(&self, cues: &[Cue], cx: &App) -> String {
+        writer::prompt(self.ms, cues, self.notes.read(cx).value().as_ref())
+    }
+}
+
+impl Studio {
+    pub fn close_assistant(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(panel) = self.assistant.take() {
+            if let Some(image) = panel.image {
+                image.remove_asset(cx);
+            }
+            w.focus(&self.focus);
+            self.message.clear();
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_assistant(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.assistant.is_some() {
+            self.close_assistant(w, cx);
+        } else {
+            self.start_assistant(w, cx);
+        }
+    }
+
+    pub fn start_assistant(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(movie) = self.movie.clone() else {
+            return;
+        };
+        if self.duration == 0 {
+            return;
+        }
+        self.pause();
+        if !self.finish(w, cx) {
+            return;
+        }
+        self.close_assistant(w, cx);
+        let ms = self.position;
+        let times = writer::times(ms, self.duration);
+        let notes_path = script_path(&movie).with_extension("writer.txt");
+        let bot_path = folder().join("writer-bot.txt");
+        let bot = cx.new(|cx| {
+            InputState::new(w, cx)
+                .placeholder("공유 링크 또는 ID  ·  비우면 기본 Bot")
+                .default_value(fs::read_to_string(&bot_path).unwrap_or_default())
+        });
+        let notes = cx.new(|cx| {
+            InputState::new(w, cx)
+                .multi_line(true)
+                .rows(2)
+                .placeholder("유튜브 링크나 말투, 장면 설명을 적어 주세요")
+                .default_value(fs::read_to_string(&notes_path).unwrap_or_default())
+        });
+        let mut watchers = Vec::new();
+        for (input, path) in [(&bot, bot_path), (&notes, notes_path)] {
+            watchers.push(cx.subscribe(input, move |s, field, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    let value = field.read(cx).value();
+                    if write_atomic(&path, value.as_bytes()).is_err() {
+                        s.message = "요청 설정을 저장하지 못했어요.".into();
+                    }
+                    if let Some(panel) = s.assistant.as_mut() {
+                        panel.status.clear();
+                    }
+                    cx.notify();
+                }
+            }));
+        }
+        // Dropping the panel cancels this task. A slow capture can't populate a new scene.
+        let task = cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    player::capture(&movie, times)
+                        .map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes)))
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Some(panel) = &mut s.assistant {
+                    panel.loading = false;
+                    panel.image = result;
+                    cx.notify();
+                }
+            });
+        });
+        self.assistant = Some(Panel {
+            ms,
+            image: None,
+            loading: true,
+            bot,
+            notes,
+            preview: false,
+            responses: vec![],
+            status: String::new(),
+            _watchers: watchers,
+            _capture: task,
+        });
+        self.message = "이전 대사 최대 10개 포함  ·  설정은 이 Mac에 저장".into();
+        cx.notify();
+    }
+
+    pub fn copy_scene(&mut self, open: bool, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.assistant else { return };
+        let Some(img) = &p.image else { return };
+        if open {
+            let notes = p.notes.read(cx).value();
+            let target = if notes.encode_utf16().count() > 360 {
+                Err("참고 자료를 360자 이내로 줄여 주세요.")
+            } else {
+                writer::link(&p.bot.read(cx).value(), &p.request(&self.cues, cx))
+            };
+            match target {
+                Ok(_) if !unsafe { grok_bot_available() } => {
+                    p.status =
+                        "Grok Bot 설치를 확인하거나 요청문과 장면을 따로 복사해 주세요.".into();
+                }
+                Ok(url) => {
+                    cx.write_to_clipboard(ClipboardItem::new_image(img));
+                    cx.open_url(&url);
+                    p.status = "장면을 복사했어요. 작가 Bot에 ⌘ V로 붙여넣어 주세요.".into();
+                }
+                Err(e) => p.status = e.into(),
+            }
+        } else {
+            cx.write_to_clipboard(ClipboardItem::new_image(img));
+            p.status = "장면 5컷을 이미지 한 장으로 복사했어요.".into();
+        }
+        cx.notify();
+    }
+
+    pub fn paste_response(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.assistant else { return };
+        let text = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .unwrap_or_default();
+        let rows = writer::candidates(&text);
+        if rows.is_empty() || text == p.request(&self.cues, cx) {
+            p.status = "그록봇에서 답변 텍스트를 복사한 뒤 다시 눌러 주세요.".into();
+        } else {
+            p.responses = rows;
+            p.preview = false;
+            p.status.clear();
+        }
+        cx.notify();
+    }
+
+    pub fn use_response(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = &self.assistant else { return };
+        let Some(text) = p.responses.get(i).cloned() else {
+            return;
+        };
+        if self.duration == 0 {
+            return;
+        }
+        let ms = p.ms;
+        self.close_assistant(w, cx);
+        self.pause();
+        self.seek(ms, cx);
+        self.edit_at(None, w, cx);
+        if let Some(edit) = &self.edit {
+            edit.input
+                .update(cx, |input, cx| input.set_value(text, w, cx));
+            self.sync_input(cx);
+        }
+    }
+}

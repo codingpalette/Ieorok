@@ -2852,7 +2852,7 @@ dependencies = [
 
 [[package]]
 name = "ieorok"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cc",
  "gpui",
@@ -2863,6 +2863,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "url",
 ]
 
 [[package]]

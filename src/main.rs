@@ -1,6 +1,8 @@
+mod assistant;
 mod player;
 mod script;
 mod ui;
+mod writer;
 
 use gpui::*;
 use gpui_component::{
@@ -35,6 +37,7 @@ struct Studio {
     message: String,
     dirty: bool,
     undo_delete: Option<Cue>,
+    assistant: Option<assistant::Panel>,
 }
 
 impl Studio {
@@ -57,6 +60,7 @@ impl Studio {
             message: String::new(),
             dirty: false,
             undo_delete: None,
+            assistant: None,
         };
         let path = std::env::args_os()
             .nth(1)
@@ -140,6 +144,7 @@ impl Studio {
             return;
         };
         cues.retain(|cue| !cue.text.trim().is_empty());
+        self.close_assistant(window, cx);
         self.player = Some(Rc::new(player));
         self.position = 0;
         self.playing = false;
@@ -184,6 +189,7 @@ impl Studio {
     }
 
     fn import(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_assistant(window, cx);
         if !self.finish(window, cx) {
             return;
         }
@@ -422,9 +428,16 @@ impl Studio {
         let cmd = key.modifiers.platform;
         let plain = !key.modifiers.modified() && self.edit.is_none();
         match key.key.as_str() {
+            "j" if cmd && self.duration > 0 => self.toggle_assistant(window, cx),
+            "escape" if self.assistant.is_some() => self.close_assistant(window, cx),
             "o" if cmd => self.choose(false, window, cx),
             "e" if cmd => self.export(cx),
             "k" if cmd => self.toggle(cx),
+            _ if self.assistant.is_some()
+                && !(cmd && key.modifiers.alt && matches!(key.key.as_str(), "left" | "right")) =>
+            {
+                return;
+            }
             "space" if plain => self.toggle(cx),
             "enter" if cmd => self.commit_or_stamp(window, cx),
             "escape" if self.edit.is_some() => {

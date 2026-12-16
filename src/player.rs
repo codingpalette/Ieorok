@@ -15,6 +15,12 @@ unsafe extern "C" {
     fn movie_seek(view: *mut c_void, seconds: f64);
     fn movie_rate(view: *mut c_void) -> f32;
     fn movie_set_rate(view: *mut c_void, rate: f32);
+    fn movie_storyboard(
+        path: *const c_char,
+        times: *const u64,
+        output: *mut c_void,
+        receive: unsafe extern "C" fn(*mut c_void, *const u8, usize),
+    );
 }
 
 // The retained NSView stays on GPUI's main thread and is detached on drop.
@@ -66,5 +72,44 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         unsafe { movie_close(self.0.as_ptr()) }
+    }
+}
+
+pub fn capture(movie: &Path, times: [u64; 5]) -> Option<Vec<u8>> {
+    unsafe extern "C" fn receive(output: *mut c_void, bytes: *const u8, size: usize) {
+        // The synchronous callback borrows the NSData only for this copy.
+        unsafe { *output.cast::<Vec<u8>>() = std::slice::from_raw_parts(bytes, size).to_vec() };
+    }
+    let name = CString::new(movie.as_os_str().as_encoded_bytes()).ok()?;
+    let mut data = Vec::<u8>::new();
+    unsafe {
+        movie_storyboard(
+            name.as_ptr(),
+            times.as_ptr(),
+            std::ptr::from_mut(&mut data).cast(),
+            receive,
+        );
+    }
+    (!data.is_empty()).then_some(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires IEOROK_TEST_MOVIE pointing to a local video of at least 11 seconds"]
+    fn storyboard_is_a_wide_png() {
+        let movie = std::env::var_os("IEOROK_TEST_MOVIE").unwrap();
+        let png = capture(Path::new(&movie), [0, 2500, 5000, 7500, 10000]).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 1920);
+        assert_eq!(u32::from_be_bytes(png[20..24].try_into().unwrap()), 540);
+    }
+
+    #[test]
+    fn invalid_movie_cannot_supply_a_frame() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        assert!(capture(file.path(), [0; 5]).is_none());
     }
 }

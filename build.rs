@@ -4,7 +4,13 @@ fn main() {
         .file("src/player.m")
         .flag("-fobjc-arc")
         .compile("player");
-    for framework in ["AppKit", "AVFoundation", "CoreMedia", "QuartzCore"] {
+    for framework in [
+        "AppKit",
+        "AVFoundation",
+        "CoreMedia",
+        "QuartzCore",
+        "CoreGraphics",
+    ] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
 }

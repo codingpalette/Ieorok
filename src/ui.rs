@@ -2,6 +2,7 @@ use super::*;
 use gpui::prelude::FluentBuilder;
 use gpui_component::{Icon, IconName, input::Input};
 use script::stamp;
+mod writer_panel;
 
 const INK: u32 = 0x1b2430;
 const MUTED: u32 = 0x687180;
@@ -107,6 +108,20 @@ impl Studio {
                     .text_color(rgb(MUTED))
                     .child(movie.unwrap_or_else(|| "롱폼 대사 편집기".into())),
             )
+            .when(self.duration > 0, |d| {
+                d.child(
+                    button(
+                        "writer",
+                        if self.assistant.is_some() {
+                            "대사 목록"
+                        } else {
+                            "✦  AI 대사 추천"
+                        },
+                        true,
+                    )
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_assistant(w, cx))),
+                )
+            })
             .child(
                 button("open", "", false)
                     .child(icon(IconName::FolderOpen))
@@ -503,6 +518,9 @@ impl Studio {
     }
 
     fn script_panel(&self, cx: &mut Context<Self>) -> Div {
+        if let Some(panel) = &self.assistant {
+            return self.writer_panel(panel, cx);
+        }
         let mut panel = column()
             .w(relative(0.405))
             .h_full()
@@ -626,7 +644,8 @@ impl Render for Studio {
                     })))
                     .child(div().flex_1().truncate().child(status.to_string()))
                     .when(
-                        self.edit.is_none()
+                        self.assistant.is_none()
+                            && self.edit.is_none()
                             && self
                                 .undo_delete
                                 .as_ref()
@@ -642,7 +661,10 @@ impl Render for Studio {
                             )
                         },
                     )
-                    .when(self.duration > 0, |d| {
+                    .when(self.assistant.is_some(), |d| {
+                        d.child("Esc   대사 목록으로 돌아가기")
+                    })
+                    .when(self.duration > 0 && self.assistant.is_none(), |d| {
                         d.child("⌘ K   재생 / 정지       ⌘ ⌥ ←  →   3초 이동       ⌘ E   내보내기")
                     }),
             )
