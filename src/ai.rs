@@ -11,6 +11,7 @@ use std::{
 pub struct Hook {
     url: String,
     key: String,
+    pub remote: Option<crate::remote::Inbox>,
 }
 #[derive(Clone)]
 pub enum Engine {
@@ -60,10 +61,14 @@ impl Hook {
         Ok(Self {
             url: url.to_string(),
             key: token.to_string(),
+            remote: None,
         })
     }
     fn trigger(&self, dir: &Path, id: &str) -> Result<()> {
         let notice = serde_json::json!({"id":id,"directory":dir}).to_string();
+        self.post(&notice)
+    }
+    fn post(&self, notice: &str) -> Result<()> {
         // No keys in parameters, job files, logs or shell history.
         let mut child = Command::new("/usr/bin/curl")
             .args([
@@ -78,7 +83,7 @@ impl Hook {
                 "--header",
                 "Content-Type: application/json",
                 "--data-binary",
-                &notice,
+                notice,
                 "--output",
                 "/dev/null",
                 "--write-out",
@@ -174,6 +179,14 @@ impl Engine {
             }
         };
         check()?;
+        if let Self::Bot(hook) = self
+            && let Some(remote) = &hook.remote
+        {
+            let id = uuid::Uuid::new_v4().to_string();
+            let notice =
+                serde_json::json!({"id":id,"mode":mode,"channel":"ieorok-mcp"}).to_string();
+            return remote.request(&id, mode, prompt, image, stop, || hook.post(&notice));
+        }
         fs::create_dir_all(root).map_err(io_err)?;
         let temp = tempfile::Builder::new()
             .prefix("scene-")
@@ -265,6 +278,7 @@ mod tests {
         let hook = Hook {
             url: format!("http://{}/trigger", listener.local_addr().unwrap()),
             key: "fixture".into(),
+            remote: None,
         };
         let worker = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
@@ -337,5 +351,138 @@ mod tests {
                 .any(|s| s.chars().any(|c| ('가'..='힣').contains(&c)))
         );
         println!("{answer:?}");
+    }
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+    use crate::remote::Gateway;
+    use serde_json::{Value, json};
+    use std::{
+        io::{BufRead, BufReader, Read},
+        net::TcpListener,
+    };
+    fn send(port: u16, key: &str, body: Value) -> (u16, Value) {
+        let res = Command::new("/usr/bin/curl")
+            .args([
+                "-q",
+                "-sS",
+                "--noproxy",
+                "*",
+                "--max-time",
+                "5",
+                "--header",
+                "Content-Type: application/json",
+                "--header",
+                "Accept: application/json, text/event-stream",
+                "--header",
+                &format!("Authorization: Bearer {key}"),
+                "--data",
+                &body.to_string(),
+                "--write-out",
+                "\n%{response_code}",
+                &format!("http://127.0.0.1:{port}/mcp"),
+            ])
+            .output()
+            .unwrap();
+        let s = String::from_utf8(res.stdout).unwrap();
+        let (body, status) = s.rsplit_once('\n').unwrap();
+        (
+            status.parse().unwrap(),
+            serde_json::from_str(body).unwrap_or(Value::Null),
+        )
+    }
+    #[test]
+    fn remote_routine_end_to_end() {
+        let token = "x".repeat(48);
+        let gateway = Gateway::start(0, token.clone()).unwrap();
+        let port = gateway.port;
+        let ask = |method: &str, params: Value| {
+            let (status, reply) = send(
+                port,
+                &token,
+                json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}),
+            );
+            assert_eq!(status, 200, "{reply}");
+            assert!(reply.get("result").is_some(), "{reply}");
+            reply["result"].clone()
+        };
+        assert_eq!(send(port, "bad", json!({})).0, 401);
+        let init = ask(
+            "initialize",
+            json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ieorok-test","version":"1"}}),
+        );
+        assert_eq!(init["serverInfo"]["name"], "ieorok-routines");
+        let tools = ask("tools/list", json!({}));
+        assert_eq!(tools["tools"].as_array().unwrap().len(), 3);
+        let call =
+            |name: &str, args: Value| ask("tools/call", json!({"name":name,"arguments":args}));
+        call("ieorok_connection_test", json!({}));
+        assert!(gateway.connected());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let hook = Hook {
+            url: format!("http://{}/trigger", listener.local_addr().unwrap()),
+            key: "fixture".into(),
+            remote: Some(gateway.inbox.clone()),
+        };
+        let worker = std::thread::spawn(move || {
+            let d = tempfile::tempdir().unwrap();
+            Engine::Bot(hook).run(
+                d.path(),
+                "private prompt",
+                Some(b"PNG"),
+                Mode::Draft,
+                &AtomicBool::new(false),
+            )
+        });
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut input = BufReader::new(&mut socket);
+        let mut size = 0;
+        for line in input.by_ref().lines() {
+            let l = line.unwrap().to_lowercase();
+            if l.is_empty() {
+                break;
+            }
+            if let Some(n) = l.strip_prefix("content-length: ") {
+                size = n.parse().unwrap()
+            }
+        }
+        let mut bytes = vec![0; size];
+        input.read_exact(&mut bytes).unwrap();
+        let notice: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(notice.as_object().unwrap().len(), 3);
+        assert_eq!(notice["channel"], "ieorok-mcp");
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+            .unwrap();
+        let id = notice["id"].clone();
+        assert_eq!(
+            call("get_ieorok_request", json!({"id":"wrong"}))["isError"],
+            true
+        );
+        let job = call("get_ieorok_request", json!({"id":id}));
+        assert!(
+            job["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("private prompt")
+        );
+        assert_eq!(job["content"][1]["data"], "UE5H");
+        assert_eq!(
+            call("complete_ieorok_request", json!({"id":id,"lines":[]}))["isError"],
+            true
+        );
+        let reply = json!({"id":id,"lines":["확인 완료"]});
+        assert_eq!(
+            call("complete_ieorok_request", reply.clone())["isError"],
+            false
+        );
+        assert_eq!(worker.join().unwrap().unwrap(), ["확인 완료"]);
+        assert_eq!(call("complete_ieorok_request", reply)["isError"], true);
+        assert_eq!(
+            call("get_ieorok_request", json!({"id":id}))["isError"],
+            true
+        );
     }
 }

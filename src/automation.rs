@@ -171,6 +171,28 @@ impl Studio {
         self.engines.insert(p.route(), Engine::Codex);
         self.ai_page(Page::Scene, w, cx);
     }
+    pub fn toggle_gateway(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.assistant else { return };
+        if self.gateway.take().is_some() {
+            self.engines
+                .retain(|_, e| !matches!(e,Engine::Bot(h) if h.remote.is_some()));
+            p.status = "원격 MCP 서버를 종료했어요. 연결 키가 만료됐어요.".into();
+        } else {
+            let token = format!(
+                "{}{}",
+                uuid::Uuid::new_v4().simple(),
+                uuid::Uuid::new_v4().simple()
+            );
+            match crate::remote::Gateway::start(crate::remote::PORT, token) {
+                Ok(gateway) => {
+                    self.gateway = Some(gateway);
+                    p.status = "로컬 서버를 시작했어요. HTTPS 연결을 설정하세요.".into();
+                }
+                Err(e) => p.status = e,
+            }
+        }
+        cx.notify();
+    }
     pub fn set_engine(&mut self, bot: bool, w: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = &mut self.assistant else { return };
         let Page::Setup { url, key } = &p.page else {
@@ -178,7 +200,8 @@ impl Studio {
         };
         if bot {
             match ai::Hook::new(&url.read(cx).value(), &key.read(cx).value()) {
-                Ok(hook) => {
+                Ok(mut hook) => {
+                    hook.remote = self.gateway.as_ref().map(|g| g.inbox.clone());
                     self.engines.insert(p.route(), Engine::Bot(hook));
                 }
                 Err(e) => {
@@ -227,6 +250,7 @@ impl Studio {
         let progress = match &engine {
             Engine::Codex => "Codex에 장면을 전달했어요. 대사 5개를 기다리고 있어요.",
             Engine::Mac => "Mac에서 다섯 장면을 분석하고 있어요.",
+            Engine::Bot(h) if h.remote.is_some() => "그록봇의 원격 MCP 응답을 기다리고 있어요.",
             Engine::Bot(_) => "그록봇에 요청 중입니다. 필요한 경우 로컬 파일 접근을 승인하세요.",
         }
         .to_string();

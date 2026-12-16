@@ -1,16 +1,19 @@
 [package]
 name = "ieorok"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 
 [dependencies]
 libc = "0.2"
+axum = {version="0.8",default-features=false,features=["http1","tokio"]}
+subtle = "2"
+tower-http = { version="0.6",features=["limit"] }
 async-io = "2"
 futures-lite = "2"
 base64 = "0.22"
-rmcp = { version = "3.15", default-features = false, features = ["server", "transport-io", "macros"] }
+rmcp = { version = "3.15", default-features = false, features = ["server", "transport-io", "macros", "transport-streamable-http-server"] }
 schemars = "1"
-tokio = { version = "1", features = ["rt", "io-std", "time"] }
+tokio = { version = "1", features = ["rt", "io-std", "time", "net", "sync"] }
 uuid = { version = "1", features = ["v4"] }
 gpui = { version = "=0.2.2", features = ["runtime_shaders"] }
 gpui-component = "=0.5.1"

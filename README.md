@@ -4,6 +4,10 @@
 
 **[최신 버전 다운로드](https://github.com/codingpalette/Ieorok/releases/latest)** · [사용 설명서](DESKTOP.md) · [변경 이력](CHANGELOG.md) · [버전 관리와 배포](RELEASING.md)
 
+## 그록봇 원격 MCP로 요청하기
+
+**⌘ J → 상단 엔진 이름 → 원격 MCP 서버 시작**을 선택하세요. [그록봇 연결 안내](GROK.md)에 따라 HTTPS 프록시와 웹훅 루틴을 연결한 뒤 **루틴 요청**을 누르면 그록봇이 해당 장면을 읽고 결과를 이어록으로 돌려줄 수 있습니다. 종료할 때는 서버와 프록시를 모두 끄세요.
+
 ## 이어록에서 Codex에 직접 요청하기
 
 Codex CLI에 로그인한 Mac에서 **⌘ J → 상단 Mac AI → Codex 사용**을 선택하세요. **Codex 추천**을 누르면 장면 이미지와 요청문을 Codex에 보내고, 후보 5개를 해당 시점에서 검토할 수 있습니다. MCP 공유 설정은 필요하지 않습니다. 영상 전체 파일은 보내지 않습니다.

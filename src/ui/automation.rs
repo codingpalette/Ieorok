@@ -19,6 +19,7 @@ impl Studio {
         match self.engine(p) {
             Engine::Mac => "Mac AI",
             Engine::Codex => "Codex",
+            Engine::Bot(h) if h.remote.is_some() => "Grok MCP",
             Engine::Bot(_) => "Grok 루틴",
         }
     }
@@ -360,9 +361,30 @@ impl Studio {
                     .child(help("이 Mac에 로그인한 Codex로 캡처와 요청문 또는 자막 표본을 보내요. Codex 사용량이 차감될 수 있어요."))
                     .child(button("select-codex","Codex 사용",false).flex_shrink_0().on_click(cx.listener(|s,_,w,cx|s.choose_codex(w,cx))))
                     .child(bold().child(format!("그록봇 루틴  ·  {}",p.bots.label())))
-                    .child(help("선택한 Bot에 아래 설정문을 보내 웹훅 루틴을 만드세요. Bot의 Mac 파일 접근 권한이 필요해요."))
+                    .child(button("remote-start",if self.gateway.is_some(){"원격 MCP 서버 종료"}else{"원격 MCP 서버 시작"},false)
+                        .flex_shrink_0().on_click(cx.listener(|s,_,_,cx|s.toggle_gateway(cx))));
+                if let Some(gateway) = &self.gateway {
+                    let state = if !gateway.active() {
+                        "서버가 종료됐어요. 다시 시작하세요."
+                    } else if gateway.connected() {
+                        "연결 테스트 성공"
+                    } else {
+                        "HTTPS 연결 대기"
+                    };
+                    body=body.child(bold().text_color(rgb(BLUE)).child(state))
+                        .child(help(format!("127.0.0.1:{}/mcp 앞에 HTTPS 프록시를 연결하세요. Grok Bot의 Remote HTTPS에서 Authorization 헤더에 아래 값을 붙여넣으세요.",gateway.port)))
+                        .child(button("remote-key","Authorization 값 복사",false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|{
+                            if let Some(g)=&s.gateway{cx.write_to_clipboard(ClipboardItem::new_string(g.header()));}
+                            if let Some(p)=&mut s.assistant{p.status="키를 복사했어요. 채팅에 올리지 마세요.".into();}
+                            cx.notify();
+                        })))
+                        .child(help("Bot에서 ieorok_connection_test를 호출한 뒤 설정문으로 루틴을 만드세요. 서버를 끄면 연결 키가 만료돼요."));
+                } else {
+                    body=body.child(help("기본 루틴은 Bot의 Mac 파일 접근 권한이 필요해요. 원격 방식은 위 서버를 켜고 HTTPS로 연결하세요."));
+                }
+                body=body
                     .child(button("copy-guide","루틴 설정문 복사",false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|{
-                        cx.write_to_clipboard(ClipboardItem::new_string(ai::ROUTINE.to_string()));
+                        cx.write_to_clipboard(ClipboardItem::new_string(if s.gateway.is_some(){crate::remote::GUIDE}else{ai::ROUTINE}.to_string()));
                         if let Some(p)=&mut s.assistant {p.status="설정문을 복사했어요.".into();}
                         cx.notify();
                     })))
@@ -375,9 +397,17 @@ impl Studio {
                             .on_click(cx.listener(|s, _, w, cx| s.set_engine(false, w, cx))),
                     )
                     .child(
-                        button("bot-ai", "Grok 루틴 사용", true)
-                            .flex_1()
-                            .on_click(cx.listener(|s, _, w, cx| s.set_engine(true, w, cx))),
+                        button(
+                            "bot-ai",
+                            if self.gateway.is_some() {
+                                "Grok MCP 사용"
+                            } else {
+                                "Grok 루틴 사용"
+                            },
+                            true,
+                        )
+                        .flex_1()
+                        .on_click(cx.listener(|s, _, w, cx| s.set_engine(true, w, cx))),
                     );
             }
         }

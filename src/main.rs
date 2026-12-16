@@ -7,6 +7,7 @@ mod draft;
 mod mcp;
 mod player;
 mod references;
+mod remote;
 mod script;
 mod ui;
 mod writer;
@@ -46,6 +47,7 @@ struct Studio {
     undo_delete: Option<Cue>,
     assistant: Option<assistant::Panel>,
     sharing: Option<mcp::Sharing>,
+    gateway: Option<remote::Gateway>,
     engines: std::collections::HashMap<(String, String), ai::Engine>,
 }
 
@@ -71,6 +73,7 @@ impl Studio {
             undo_delete: None,
             assistant: None,
             sharing: None,
+            gateway: None,
             engines: Default::default(),
         };
         let path = std::env::args_os()
@@ -105,6 +108,9 @@ impl Studio {
     }
 
     fn tick(&mut self, cx: &mut Context<Self>) {
+        if self.gateway.as_mut().is_some_and(remote::Gateway::changed) {
+            cx.notify();
+        }
         let Some(player) = &self.player else { return };
         let duration = player.duration();
         if duration < 0 {
