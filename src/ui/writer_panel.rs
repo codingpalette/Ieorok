@@ -167,6 +167,7 @@ impl Studio {
                 });
             if p.preview {
                 let prompt = p.request(&self.cues, cx);
+                view=view.child(hint("아래는 복사용 요청문이에요. AI 프로필과 검토 지시는 자동 추천과 전체 초안에만 적용돼요.").flex_shrink_0());
                 view = view
                     .child(copy_actions)
                     .child(
@@ -178,7 +179,7 @@ impl Studio {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .child(format!("선택한 Bot  ·  {}", p.bots.label())),
+                                    .child(format!("수동 전송  ·  {}", p.bots.label())),
                             )
                             .child(hint(format!("{} / 1,000", prompt.encode_utf16().count()))),
                     )
@@ -247,6 +248,10 @@ impl Studio {
                     .flex_shrink_0()
                     .gap_2()
                     .child(
+                        button("ai-profiles", "AI 프로필", false)
+                            .on_click(cx.listener(|s, _, w, cx| s.profile_editor(w, cx))),
+                    )
+                    .child(
                         button("references", "", false)
                             .flex_1()
                             .child(format!(
@@ -282,6 +287,9 @@ impl Studio {
             .border_color(rgb(BORDER))
             .gap_2()
             .p_4()
+            .when(p.responses.is_empty() && !p.mcp_reply, |d| {
+                d.child(hint(self.team_summary(p, 1)).text_color(rgb(BLUE)))
+            })
             .when(!p.status.is_empty(), |d| {
                 d.child(hint(p.status.clone()).text_color(rgb(BLUE)))
             })

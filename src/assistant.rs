@@ -242,6 +242,7 @@ impl Studio {
                     && key != p.route()
                 {
                     self.engines.remove(&key);
+                    self.hooks.remove(&key);
                 }
                 self.show_picker(
                     if removing {

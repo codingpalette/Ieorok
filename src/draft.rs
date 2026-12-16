@@ -1,6 +1,7 @@
 use crate::{
-    ai::{Engine, Mode},
+    ai::Mode,
     player,
+    profiles::Team,
     script::{Cue, folder, stamp, write_atomic},
     writer,
 };
@@ -143,7 +144,7 @@ impl Draft {
 }
 
 pub fn generate(
-    engine: &Engine,
+    engine: &Team,
     movie: &Path,
     ms: u64,
     duration: u64,
@@ -228,7 +229,13 @@ mod tests {
         for ms in d.plan(45000, &[]) {
             let text = d.prompt(ms, 45000, &[], "친근한 말투", "짧게");
             let cue = generate(
-                &Engine::Mac,
+                &crate::profiles::Profiles::default()
+                    .team(
+                        &crate::profiles::Provider::Mac,
+                        crate::ai::Engine::Mac,
+                        |_| unreachable!(),
+                    )
+                    .unwrap(),
                 &path,
                 ms,
                 45000,

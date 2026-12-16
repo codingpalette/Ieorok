@@ -167,6 +167,7 @@ impl Studio {
                     ));
                 }
                 if count > 0 {
+                    body = body.child(help(self.team_summary(p, count)).text_color(rgb(BLUE)));
                     let start = if d.rows.is_empty() {
                         "생성"
                     } else {
@@ -352,6 +353,94 @@ impl Studio {
                             .on_click(cx.listener(|s, _, w, cx| s.analyze_ref(w, cx))),
                     );
                 }
+            }
+            Page::Profile {
+                id,
+                name,
+                prompt,
+                handoff,
+                reviewer,
+            } => {
+                use crate::profiles::Provider;
+                title = "AI 프로필과 협업";
+                body=body.child(bold().child(format!("작성 AI  ·  {}",id.label())))
+                    .child(Input::new(name).w_full())
+                    .child(Input::new(prompt).h(px(84.)).w_full())
+                    .child(bold().child("검토자"))
+                    .child(help("검토자를 선택하면 같은 장면과 요청, 1차 초안을 함께 보내요. 추천과 전체 초안에만 적용되며 구간마다 두 번 요청해요."));
+                let mut options = vec![
+                    None,
+                    Some(Provider::Mac),
+                    Some(Provider::Codex),
+                    Some(Provider::Grok(String::new(), String::new())),
+                ];
+                options.extend(
+                    p.bots
+                        .entries
+                        .iter()
+                        .map(|b| Some(Provider::Grok(b.name.clone(), b.target.clone()))),
+                );
+                if !options.contains(reviewer) {
+                    options.push(reviewer.clone());
+                }
+                for (i, option) in options.into_iter().enumerate() {
+                    if option.as_ref() == Some(id) {
+                        continue;
+                    }
+                    let active = &option == reviewer;
+                    let mut label = option
+                        .as_ref()
+                        .map(Provider::label)
+                        .unwrap_or("단독 작성".into());
+                    if let Some(key) = &option
+                        && self.resolve_reviewer(key).is_err()
+                    {
+                        label.push_str("  ·  연결 필요");
+                    }
+                    body = body.child(
+                        row()
+                            .id(("select-reviewer", i))
+                            .h(px(34.))
+                            .flex_shrink_0()
+                            .cursor_pointer()
+                            .rounded_md()
+                            .px_3()
+                            .bg(rgb(if active { BLUE } else { PALE }))
+                            .text_color(rgb(if active { WHITE } else { BLUE }))
+                            .child(if active {
+                                format!("✓  {label}")
+                            } else {
+                                label
+                            })
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if let Some(Panel {
+                                    page: Page::Profile { reviewer, .. },
+                                    ..
+                                }) = &mut s.assistant
+                                {
+                                    *reviewer = option.clone();
+                                    cx.notify();
+                                }
+                            })),
+                    );
+                }
+                if reviewer.is_some() {
+                    body = body
+                        .child(bold().child("검토 지시"))
+                        .child(Input::new(handoff).h(px(78.)).w_full());
+                }
+                body=body.child(help("프로필은 이 Mac에 저장돼요. 그록봇은 Bot별로 루틴 연결이 필요하고, Mac AI와 Codex는 모든 영상에서 각자 같은 프로필을 사용해요."));
+                footer = footer
+                    .child(
+                        button("reset-profile", "기본값 복원", false)
+                            .flex_1()
+                            .on_click(cx.listener(|s, _, w, cx| s.save_profile(true, w, cx))),
+                    )
+                    .child(
+                        button("save-profile", "저장", true)
+                            .flex_1()
+                            .on_click(cx.listener(|s, _, w, cx| s.save_profile(false, w, cx))),
+                    );
             }
             Page::Setup { url, key } => {
                 title = "자동 추천 설정";

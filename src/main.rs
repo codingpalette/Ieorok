@@ -6,6 +6,7 @@ mod codex;
 mod draft;
 mod mcp;
 mod player;
+mod profiles;
 mod references;
 mod remote;
 mod script;
@@ -48,6 +49,8 @@ struct Studio {
     assistant: Option<assistant::Panel>,
     sharing: Option<mcp::Sharing>,
     gateway: Option<remote::Gateway>,
+    profiles: io::Result<profiles::Profiles>,
+    hooks: std::collections::HashMap<(String, String), ai::Hook>,
     engines: std::collections::HashMap<(String, String), ai::Engine>,
 }
 
@@ -74,6 +77,8 @@ impl Studio {
             assistant: None,
             sharing: None,
             gateway: None,
+            profiles: profiles::Profiles::load(&folder().join("profiles.json")),
+            hooks: Default::default(),
             engines: Default::default(),
         };
         let path = std::env::args_os()
