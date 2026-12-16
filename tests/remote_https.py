@@ -5,11 +5,19 @@ import http.server
 import json
 import os
 from pathlib import Path
+import socketserver
 import ssl
 import subprocess
 import sys
 import tempfile
 import threading
+
+
+class LoopbackServer(http.server.HTTPServer):
+    # Avoid the reverse DNS lookup performed by HTTPServer on offline Macs.
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
 
 class Proxy(http.server.BaseHTTPRequestHandler):
@@ -58,7 +66,7 @@ with tempfile.TemporaryDirectory() as home:
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.load_cert_chain(cert, key)
     client = ssl.create_default_context(cafile=cert)
-    with http.server.HTTPServer(("127.0.0.1", 0), Proxy) as proxy:
+    with LoopbackServer(("127.0.0.1", 0), Proxy) as proxy:
         proxy.socket = server.wrap_socket(proxy.socket, server_side=True)
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         rpc("ieorok_connection_test", {}, origin=True)

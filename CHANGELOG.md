@@ -1,5 +1,11 @@
 # 이어록 변경 이력
 
+## 1.0.0
+
+- DMG에 **이어록 설치.command**를 추가했습니다. 설치 전후의 앱 서명을 확인하고 기존 버전은 별도로 보관합니다.
+- **MCP 연결 → Codex 자동 등록**으로 Codex CLI 설정을 등록하고 실행 경로와 로그인 상태를 확인할 수 있습니다. 영상 공유는 따로 켜야 합니다.
+- 그록봇은 고정 HTTPS 주소 또는 사용자가 직접 시작하는 Cloudflare 임시 HTTPS 연결을 지원합니다. 임시 연결에는 cloudflared가 필요합니다. [그록봇 설정](https://github.com/codingpalette/Ieorok/blob/v1.0.0/GROK.md)과 [Codex 설정](https://github.com/codingpalette/Ieorok/blob/v1.0.0/MCP.md)을 참고하세요.
+
 ## 0.9.0
 
 - Mac AI, Codex, 그록봇의 Bot별로 표시 이름과 작성 프롬프트를 저장할 수 있습니다.

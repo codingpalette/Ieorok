@@ -14,7 +14,7 @@ printf '%s\n\n' "$notes"
 cat <<'EOF'
 ### 설치 방법
 
-Apple Silicon Mac에서 아래의 DMG 파일을 열고 **이어록**을 **Applications** 폴더로 드래그하세요.
+Apple Silicon Mac에서 아래의 DMG 파일을 열고 **이어록 설치.command**를 실행하거나 **이어록**을 **Applications** 폴더로 드래그하세요.
 이 빌드에는 로컬 서명만 적용했으며 Apple 공증을 받지 않았습니다.
 실행이 차단되면 출처를 확인한 뒤 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요.
 EOF

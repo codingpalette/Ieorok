@@ -289,6 +289,46 @@ impl Studio {
         self.ai_page(Page::Setup { url, key }, w, cx);
     }
 
+    pub fn codex_setup(&mut self, install: bool, cx: &mut Context<Self>) {
+        if self.setup_busy {
+            return;
+        }
+        self.setup_busy = true;
+        self.setup_report = "Codex CLI와 MCP 설정을 확인하고 있어요.".into();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let report = cx
+                .background_executor()
+                .spawn(async move { crate::setup::connect(install).unwrap_or_else(str::to_owned) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.setup_report = report;
+                s.setup_busy = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn toggle_tunnel(&mut self, cx: &mut Context<Self>) {
+        let (Some(gateway), Some(p)) = (&mut self.gateway, &mut self.assistant) else {
+            return;
+        };
+        if gateway.tunnel.take().is_some() {
+            gateway.clear_connection();
+            p.status = "임시 HTTPS를 종료했어요. 인증 키를 만료하려면 서버도 종료하세요.".into();
+        } else {
+            match crate::tunnel::Tunnel::start(gateway.port) {
+                Ok(tunnel) => {
+                    gateway.clear_connection();
+                    gateway.tunnel = Some(tunnel);
+                    p.status.clear();
+                }
+                Err(e) => p.status = e.into(),
+            }
+        }
+        cx.notify();
+    }
     pub fn choose_codex(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = &mut self.assistant else { return };
         if codex::binary().is_none() {

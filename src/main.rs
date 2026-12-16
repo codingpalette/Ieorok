@@ -10,6 +10,8 @@ mod profiles;
 mod references;
 mod remote;
 mod script;
+mod setup;
+mod tunnel;
 mod ui;
 mod writer;
 
@@ -49,6 +51,8 @@ struct Studio {
     assistant: Option<assistant::Panel>,
     sharing: Option<mcp::Sharing>,
     gateway: Option<remote::Gateway>,
+    setup_report: String,
+    setup_busy: bool,
     profiles: io::Result<profiles::Profiles>,
     hooks: std::collections::HashMap<(String, String), ai::Hook>,
     engines: std::collections::HashMap<(String, String), ai::Engine>,
@@ -77,6 +81,8 @@ impl Studio {
             assistant: None,
             sharing: None,
             gateway: None,
+            setup_report: String::new(),
+            setup_busy: false,
             profiles: profiles::Profiles::load(&folder().join("profiles.json")),
             hooks: Default::default(),
             engines: Default::default(),
@@ -113,6 +119,23 @@ impl Studio {
     }
 
     fn tick(&mut self, cx: &mut Context<Self>) {
+        if let Some(gateway) = &mut self.gateway
+            && let Some(tunnel) = &mut gateway.tunnel
+        {
+            match tunnel.poll() {
+                Ok(true) => cx.notify(),
+                Ok(false) => {}
+                Err(e) => {
+                    gateway.tunnel = None;
+                    gateway.clear_connection();
+                    if let Some(p) = &mut self.assistant {
+                        p.status = e.into();
+                    }
+                    self.message = e.into();
+                    cx.notify();
+                }
+            }
+        }
         if self.gateway.as_mut().is_some_and(remote::Gateway::changed) {
             cx.notify();
         }
@@ -499,6 +522,16 @@ impl Studio {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--connect-codex")) {
+        match setup::connect(true) {
+            Ok(status) => println!("{status}"),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1)
+            }
+        }
+        return;
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
         if let Err(e) = mcp::serve() {
             eprintln!("Ieorok MCP: {e}");

@@ -192,6 +192,7 @@ impl ServerHandler for Agent {
 }
 
 pub struct Gateway {
+    pub tunnel: Option<crate::tunnel::Tunnel>,
     pub inbox: Inbox,
     token: String,
     pub port: u16,
@@ -275,6 +276,7 @@ impl Gateway {
             })
             .map_err(|_| "원격 MCP를 시작할 수 없어요.")?;
         Ok(Self {
+            tunnel: None,
             inbox,
             token,
             port,
@@ -292,6 +294,9 @@ impl Gateway {
     pub fn changed(&mut self) -> bool {
         let state = self.connected() && self.active();
         std::mem::replace(&mut self.displayed, state) != state
+    }
+    pub fn clear_connection(&self) {
+        self.inbox.connected.store(false, Ordering::Release);
     }
     pub fn connected(&self) -> bool {
         self.inbox.connected.load(Ordering::Acquire)

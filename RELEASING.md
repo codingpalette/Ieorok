@@ -40,3 +40,7 @@ shasum -a 256 -c Ieorok-0.1.0-macOS-arm64.dmg.sha256
 네트워크 오류로 푸시가 실패해 로컬에만 태그가 남았다면 커밋을 확인하고 `git push --atomic origin main refs/tags/v0.1.1`처럼 해당 태그를 다시 푸시한다. GitHub 실행 중 일시적인 오류는 Actions에서 재시도한다.
 
 기존 태그의 실행 기록이 없거나 DMG 패키징을 수정한 경우 Actions → macOS DMG release → Run workflow에서 main을 선택하고 해당 태그를 입력한다. 수동 실행은 앱 소스와 변경 이력을 태그에서 가져오고 DMG 생성 스크립트만 선택한 브랜치에서 가져온다. 이미 공개된 버전을 수정할 때는 새 버전으로 배포한다.
+
+## v1.0 설치 검증
+
+`sh scripts/dmg.sh`는 읽기 전용으로 마운트한 DMG의 설치 도구를 임시 홈에서 실행합니다. 신규 설치, 이전 앱 보관, 알 수 없는 앱과 심볼릭 링크의 보존을 검사합니다. Codex CLI가 있는 Mac에서는 `sh bundle.sh && sh tests/codex-setup.sh "$PWD/이어록.app"`으로 임시 CODEX_HOME에서 등록, 중복 실행, 충돌, 경로 갱신을 확인할 수 있습니다. 모델 요청은 보내지 않습니다.

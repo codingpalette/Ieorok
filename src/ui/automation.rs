@@ -99,7 +99,7 @@ impl Studio {
                         .child(button("copy-scene-request","현재 장면 요청문 복사",true).flex_shrink_0()
                             .on_click(cx.listener(|s,_,_,cx|{
                                 let ms=s.position.min(s.duration.saturating_sub(1));
-                                let prompt=format!("이어록 MCP의 get_video_info와 get_scene_context(ms={ms})로 이미지를 직접 확인해 줘. 화면과 이전 대사, 요청 사항, 참고 말투를 바탕으로 5초 안에 말할 한국어 대사 5개를 만들어 같은 scene_id로 submit_suggestions를 호출해 줘. 이미지를 못 받았다면 추측하지 말고 알려 줘.");
+                                let prompt=format!("이어록 MCP의 get_video_info와 get_scene_context(video_id=방금 받은 ID, ms={ms})로 이미지를 직접 확인해 줘. 화면과 이전 대사, 요청 사항, 참고 말투를 바탕으로 5초 안에 말할 한국어 대사 5개를 만들어 같은 scene_id로 submit_suggestions를 호출해 줘. 이미지를 못 받았다면 추측하지 말고 알려 줘.");
                                 cx.write_to_clipboard(ClipboardItem::new_string(prompt));
                                 if let Some(p)=&mut s.assistant{p.status=format!("{} 장면 요청문을 복사했어요.",stamp(ms));}
                                 cx.notify();
@@ -116,7 +116,11 @@ impl Studio {
                         }
                         cx.notify();
                     }));
-                body=body.child(help("이 Mac에 처음 연결할 때만 터미널에서 등록 명령을 실행하고 Codex 새 대화를 여세요."))
+                body=body.child(help("자동 등록은 현재 실행 중인 앱을 Codex의 ieorok 서버로 등록하고, 이전 이어록 경로가 있으면 변경해요. 영상 공유는 따로 켜야 해요."))
+                    .child(row().flex_shrink_0().gap_2()
+                        .child(button("check-codex","등록 확인",false).flex_1().on_click(cx.listener(|s,_,_,cx|s.codex_setup(false,cx))))
+                        .child(button("register-codex","Codex 자동 등록",true).flex_1().on_click(cx.listener(|s,_,_,cx|s.codex_setup(true,cx)))))
+                    .when(!self.setup_report.is_empty(),|d|d.child(help(self.setup_report.clone()).text_color(rgb(BLUE))))
                     .child(copy);
                 footer = footer.child(
                     button(
@@ -468,6 +472,30 @@ impl Studio {
                             cx.notify();
                         })))
                         .child(help("Bot에서 ieorok_connection_test를 호출한 뒤 설정문으로 루틴을 만드세요. 서버를 끄면 연결 키가 만료돼요."));
+                    if let Some(tunnel) = &gateway.tunnel {
+                        if let Some(address) = &tunnel.address {
+                            let url = address.clone();
+                            body = body.child(help(address.clone())).child(
+                                button("copy-url", "Remote HTTPS 주소 복사", false)
+                                    .flex_shrink_0()
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            url.clone(),
+                                        ))
+                                    })),
+                            );
+                        } else {
+                            body = body.child(help("임시 HTTPS 주소를 받고 있어요…"));
+                        }
+                        body = body.child(
+                            button("close-tunnel", "임시 HTTPS 종료", false)
+                                .flex_shrink_0()
+                                .on_click(cx.listener(|s, _, _, cx| s.toggle_tunnel(cx))),
+                        );
+                    } else {
+                        body=body.child(help("테스트용 선택 사항 · 시작하면 Cloudflare가 이 서버를 공개 HTTPS 주소로 연결하고 인증 헤더와 전송 자료를 중계해요. cloudflared 설치가 필요해요."))
+                            .child(button("start-tunnel","Cloudflare 임시 HTTPS 시작",false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|s.toggle_tunnel(cx))));
+                    }
                 } else {
                     body=body.child(help("기본 루틴은 Bot의 Mac 파일 접근 권한이 필요해요. 원격 방식은 위 서버를 켜고 HTTPS로 연결하세요."));
                 }

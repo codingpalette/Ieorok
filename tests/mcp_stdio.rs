@@ -1,14 +1,15 @@
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
+    os::unix::net::UnixListener,
     process::{Command, Stdio},
     sync::mpsc,
     time::Duration,
 };
 
 #[test]
-fn stdio_discovers_eight_tools_without_opening_a_window_or_sharing_data() {
-    let home = tempfile::tempdir().unwrap();
+fn stdio_discovers_tools_and_exchanges_a_scene_only_while_sharing() {
+    let home = tempfile::tempdir_in("/tmp").unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_ieorok"))
         .arg("--mcp")
         .env("HOME", home.path())
@@ -87,6 +88,52 @@ fn stdio_discovers_eight_tools_without_opening_a_window_or_sharing_data() {
             .unwrap()
             .contains("MCP 연결")
     );
+    // Exercise both directions using the shipped executable and a fixture editor.
+    let dir = home.path().join(".ieorok");
+    std::fs::create_dir(&dir).unwrap();
+    let listener = UnixListener::bind(dir.join("editor.sock")).unwrap();
+    let editor = std::thread::spawn(move || {
+        for (expected, content) in [
+            (
+                json!({"Context":{"video_id":"movie","ms":9123}}),
+                json!([
+                    {"type":"text","text":json!({"scene_id":"shot","ms":9123}).to_string()},
+                    {"type":"image","mimeType":"image/png","data":"iVBORw0KGgo="}
+                ]),
+            ),
+            (
+                json!({"Suggest":{"scene_id":"shot","lines":["여기서 시작해요."]}}),
+                json!([{"type":"text","text":"검토 대기"}]),
+            ),
+        ] {
+            let (mut socket, _) = listener.accept().unwrap();
+            let input: Value = serde_json::from_reader(&socket).unwrap();
+            assert_eq!(input, expected);
+            serde_json::to_writer(&mut socket, &json!({"content":content,"isError":false}))
+                .unwrap();
+        }
+    });
+    let result = rpc(
+        4,
+        "tools/call",
+        json!({"name":"get_scene_context","arguments":{"video_id":"movie","ms":9123}}),
+    );
+    assert_eq!(result["content"][1]["data"], "iVBORw0KGgo=");
+    let scene: Value =
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    let receipt = rpc(
+        5,
+        "tools/call",
+        json!({"name":"submit_suggestions","arguments":{"scene_id":scene["scene_id"],"lines":["여기서 시작해요."]}}),
+    );
+    assert_eq!(receipt["content"][0]["text"], "검토 대기");
+    editor.join().unwrap();
+    let closed = rpc(
+        6,
+        "tools/call",
+        json!({"name":"get_video_info","arguments":{}}),
+    );
+    assert_eq!(closed["isError"], true);
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
