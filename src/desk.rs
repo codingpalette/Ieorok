@@ -3,6 +3,7 @@ use crate::notes::{Note, Scope, Store};
 
 pub struct Editor {
     pub note: Note,
+    pub cues: Vec<Cue>,
     pub title: Entity<InputState>,
     pub body: Entity<InputState>,
     pub preview: bool,
@@ -54,6 +55,13 @@ impl Studio {
                 return;
             }
         };
+        let previous = self.movie.as_ref().map(|m| {
+            script_path(m)
+                .file_stem()
+                .unwrap()
+                .to_string_lossy()
+                .to_string()
+        });
         self.pause();
         self.close_assistant(w, cx);
         self.sharing = None;
@@ -72,7 +80,11 @@ impl Studio {
             editor: None,
             error: String::new(),
         });
-        self.filter(Scope::All, w, cx);
+        if let Some(id) = previous {
+            self.select_note(&id, w, cx)
+        } else {
+            self.filter(Scope::All, w, cx);
+        }
     }
     pub fn sync_note(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(d) = &mut self.desk else { return true };
@@ -178,7 +190,16 @@ impl Studio {
                 })
             })
             .collect();
+        let cues = if note.kind == "video" {
+            d.db.cues(id).unwrap_or_else(|err| {
+                d.error = err;
+                Vec::new()
+            })
+        } else {
+            vec![]
+        };
         d.editor = Some(Editor {
+            cues,
             note,
             title,
             body,
@@ -219,6 +240,38 @@ impl Studio {
             d.scope = folder.map_or(Scope::All, Scope::Folder);
             d.editor = None;
             self.select_note(&note.id, w, cx)
+        }
+    }
+    pub fn open_video_note(&mut self, ms: u64, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.sync_note(cx) {
+            return;
+        }
+        let Some(d) = &mut self.desk else { return };
+        let Some(e) = &d.editor else { return };
+        let Some(path) = e
+            .note
+            .movie
+            .as_ref()
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+        else {
+            d.error = "연결된 원본이 없어요. 원래 위치의 영상을 열어 주세요.".into();
+            cx.notify();
+            return;
+        };
+        if script_path(&path.canonicalize().unwrap_or_else(|_| path.clone()))
+            .file_stem()
+            .unwrap()
+            .to_string_lossy()
+            != e.note.id
+        {
+            d.error = "원본 경로가 달라졌어요.".into();
+            cx.notify();
+            return;
+        }
+        self.open(path, w, cx);
+        if self.desk.is_none() {
+            self.pending_seek = Some(ms)
         }
     }
     pub fn export_note(&mut self, cx: &mut Context<Self>) {

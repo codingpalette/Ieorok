@@ -11,6 +11,9 @@ pub struct Store(pub Connection);
 #[derive(Clone, Debug, Serialize)]
 pub struct Note {
     pub id: String,
+    pub kind: String,
+    #[serde(skip)]
+    pub movie: Option<String>,
     pub title: String,
     pub body: String,
     pub folder: Option<i64>,
@@ -20,6 +23,7 @@ pub struct Note {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Scope {
     All,
+    Videos,
     Folder(i64),
     Trash,
 }
@@ -28,6 +32,24 @@ impl Store {
         crate::library::open(root)
             .map(Self)
             .map_err(|_| "보관함을 열 수 없어요.".into())
+    }
+    pub fn cues(&self, id: &str) -> Result<Vec<crate::Cue>> {
+        use rusqlite::OptionalExtension;
+        let bytes: Option<Vec<u8>> = self
+            .0
+            .query_row(
+                "SELECT data FROM assets WHERE note=? AND part='json'",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(failed)?;
+        match bytes {
+            None => Ok(vec![]),
+            Some(data) => {
+                serde_json::from_slice(&data).map_err(|_| "대사 데이터를 읽을 수 없어요.".into())
+            }
+        }
     }
     pub fn folders(&self) -> Result<Vec<(i64, String)>> {
         self.0
@@ -53,18 +75,27 @@ impl Store {
         };
         self.0
             .prepare(
-                "SELECT id,title,substr(body,1,96),folder,revision,trashed FROM notes
-            WHERE kind='markdown' AND trashed=?1 AND (?2 IS NULL OR folder=?2)
+                "SELECT id,title,substr(body,1,96),folder,revision,trashed,kind,movie FROM notes
+            WHERE (?3=0 OR kind='video') AND trashed=?1 AND (?2 IS NULL OR folder=?2)
             ORDER BY updated DESC,rowid DESC",
             )
             .and_then(|mut q| {
-                q.query_map(params![scope == Scope::Trash, folder], row)?
-                    .collect()
+                q.query_map(
+                    params![scope == Scope::Trash, folder, scope == Scope::Videos],
+                    row,
+                )?
+                .collect()
             })
             .map_err(failed)
     }
     pub fn get(&self, id: &str) -> Result<Note> {
-        self.0.query_row("SELECT id,title,body,folder,revision,trashed FROM notes WHERE id=? AND kind='markdown'",[id],row).map_err(|_|"노트를 찾을 수 없어요.".into())
+        self.0
+            .query_row(
+                "SELECT id,title,body,folder,revision,trashed,kind,movie FROM notes WHERE id=?",
+                [id],
+                row,
+            )
+            .map_err(|_| "노트를 찾을 수 없어요.".into())
     }
     pub fn create(&self, title: &str, body: &str, folder: Option<i64>) -> Result<Note> {
         let id = uuid::Uuid::new_v4().to_string();
@@ -78,7 +109,7 @@ impl Store {
     }
     pub fn update(&self, note: &mut Note) -> Result<()> {
         let count=self.0.execute("UPDATE notes SET title=?,body=?,folder=?,trashed=?,revision=revision+1,updated=unixepoch()
-            WHERE id=? AND revision=? AND kind='markdown'",params![note.title,note.body,note.folder,note.trashed,note.id,note.revision]).map_err(failed)?;
+            WHERE id=? AND revision=?",params![note.title,note.body,note.folder,note.trashed,note.id,note.revision]).map_err(failed)?;
         if count != 1 {
             return Err("다른 곳에서 수정했어요. 지금 편집한 내용을 복사한 뒤 새로 여세요.".into());
         }
@@ -94,11 +125,33 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Note> {
         folder: r.get(3)?,
         revision: r.get(4)?,
         trashed: r.get(5)?,
+        kind: r.get(6)?,
+        movie: r.get(7)?,
     })
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn video_note_keeps_cues_separate_from_commentary() {
+        let tmp = tempfile::tempdir().unwrap();
+        let movie = tmp.path().join("방송.mp4");
+        crate::library::attach(tmp.path(), &movie).unwrap();
+        let db = Store::open(tmp.path()).unwrap();
+        let mut n = db.list(Scope::Videos).unwrap().pop().unwrap();
+        assert_eq!(n.title, "방송");
+        n.body = "설정".into();
+        n.title = "새 제목".into();
+        db.update(&mut n).unwrap();
+        let p = tmp.path().join(format!("{}.json", n.id));
+        crate::library::save(&p, br#"[{"ms":1201,"text":"hello"}]"#).unwrap();
+        crate::library::attach(tmp.path(), &movie).unwrap();
+        assert_eq!(db.cues(&n.id).unwrap()[0].ms, 1201);
+        let n = db.get(&n.id).unwrap();
+        assert_eq!(n.body, "설정");
+        assert_eq!(n.title, "새 제목");
+        assert!(!serde_json::to_string(&n).unwrap().contains("mp4"));
+    }
     #[test]
     fn markdown_folder_move_reopen_and_restore() {
         let root = tempfile::tempdir().unwrap();

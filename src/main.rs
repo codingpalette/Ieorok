@@ -42,6 +42,7 @@ struct Studio {
     player: Option<Rc<Player>>,
     duration: u64,
     position: u64,
+    pending_seek: Option<u64>,
     speed: f32,
     playing: bool,
     track: Rc<Cell<Bounds<Pixels>>>,
@@ -73,6 +74,7 @@ impl Studio {
             player: None,
             duration: 0,
             position: 0,
+            pending_seek: None,
             speed: 1.,
             playing: false,
             track: Rc::default(),
@@ -99,13 +101,7 @@ impl Studio {
         let path = std::env::args_os()
             .nth(1)
             .map(PathBuf::from)
-            .filter(|p| p.is_file())
-            .or_else(|| {
-                fs::read_to_string(folder().join("last"))
-                    .ok()
-                    .map(PathBuf::from)
-                    .filter(|p| p.is_file())
-            });
+            .filter(|p| p.is_file());
         if let Some(path) = path {
             studio.open(path, window, cx);
         } else {
@@ -176,6 +172,12 @@ impl Studio {
         self.duration = duration as u64;
         self.position = position;
         self.playing = playing;
+        if duration > 0
+            && let Some(ms) = self.pending_seek.take()
+        {
+            self.seek(ms, cx);
+            return;
+        }
         if self.edit.is_none()
             && previous != self.active()
             && let Some(index) = self.active()
@@ -211,6 +213,7 @@ impl Studio {
         self.desk = None;
         self.player = Some(Rc::new(player));
         self.position = 0;
+        self.pending_seek = None;
         self.playing = false;
         self.duration = 0;
         self.cues = cues;
@@ -593,7 +596,7 @@ fn main() {
                     window_min_size: Some(size(px(920.), px(550.))),
                     titlebar: Some(TitlebarOptions {
                         title: Some(
-                            concat!("이어록  ·  대사 편집기  v", env!("CARGO_PKG_VERSION")).into(),
+                            concat!("이어록  ·  노트와 영상  v", env!("CARGO_PKG_VERSION")).into(),
                         ),
                         ..Default::default()
                     }),

@@ -18,6 +18,7 @@ impl Studio {
     pub(super) fn desk_view(&self, d: &Desk, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut scopes = vec![
             (Scope::All, "모든 노트".to_string()),
+            (Scope::Videos, "영상 노트".into()),
             (Scope::Trash, "휴지통".into()),
         ];
         scopes.extend(
@@ -72,7 +73,11 @@ impl Studio {
                         x.bg(rgb(WHITE)).border_1().border_color(rgb(0xd4dbfc))
                     })
                     .when(!active, |x| x.hover(|x| x.bg(rgb(0xeef0f6))))
-                    .child(bold().truncate().child(name(&n.title)))
+                    .child(bold().truncate().child(if n.kind == "video" {
+                        format!("▶  {}", name(&n.title))
+                    } else {
+                        name(&n.title)
+                    }))
                     .child(
                         label(if n.body.is_empty() {
                             "내용 없음".to_string()
@@ -224,6 +229,61 @@ impl Studio {
                                 }),
                         ),
                 );
+            }
+            if e.note.kind == "video" {
+                let connected = e.note.movie.is_some();
+                pane =
+                    pane.child(
+                        row()
+                            .flex_shrink_0()
+                            .gap_2()
+                            .px_5()
+                            .py_2()
+                            .bg(rgb(PALE))
+                            .child(bold().child(format!("영상 노트  ·  대사 {}개", e.cues.len())))
+                            .child(
+                                label(if connected {
+                                    "시간을 눌러 해당 장면으로 이동"
+                                } else {
+                                    "원래 위치의 영상을 열어 연결하세요"
+                                })
+                                .min_w_0()
+                                .truncate()
+                                .flex_1(),
+                            )
+                            .when(connected && !e.note.trashed, |bar| {
+                                bar.child(button("edit-video", "대사 편집", true).on_click(
+                                    cx.listener(|s, _, w, cx| s.open_video_note(0, w, cx)),
+                                ))
+                            }),
+                    );
+                if !e.cues.is_empty() {
+                    pane = pane.child(
+                        column()
+                            .id("video-cues")
+                            .overflow_y_scroll()
+                            .max_h(relative(0.27))
+                            .px_5()
+                            .py_2()
+                            .gap_1()
+                            .children(e.cues.iter().enumerate().map(|(i, c)| {
+                                let ms = c.ms;
+                                row()
+                                    .id(("cue-link", i))
+                                    .gap_3()
+                                    .flex_shrink_0()
+                                    .child(time(ms).text_color(rgb(BLUE)))
+                                    .child(div().truncate().min_w_0().child(c.text.clone()))
+                                    .when(connected && !e.note.trashed, |r| {
+                                        r.cursor_pointer().hover(|r| r.bg(rgb(PALE))).on_click(
+                                            cx.listener(move |s, _, w, cx| {
+                                                s.open_video_note(ms, w, cx)
+                                            }),
+                                        )
+                                    })
+                            })),
+                    );
+                }
             }
             let mut page = column().flex_1().min_h_0().p_6().gap_4();
             if preview {
