@@ -58,9 +58,13 @@ fn stdio_discovers_tools_and_exchanges_a_scene_only_while_sharing() {
     rpc(0, "notifications/initialized", json!({}));
     let list = rpc(2, "tools/list", json!({}));
     let tools = list["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 8);
+    assert_eq!(tools.len(), 12);
     for name in [
         "get_video_info",
+        "search_notes",
+        "get_note",
+        "create_note",
+        "update_note",
         "get_dialogues",
         "get_references",
         "capture_scene",
@@ -72,7 +76,8 @@ fn stdio_discovers_tools_and_exchanges_a_scene_only_while_sharing() {
         let tool = tools.iter().find(|t| t["name"] == name).unwrap();
         assert_eq!(
             tool["annotations"]["readOnlyHint"],
-            !name.starts_with("submit") && name != "seek_video"
+            !name.starts_with("submit")
+                && !matches!(name, "seek_video" | "create_note" | "update_note")
         );
         assert_eq!(tool["inputSchema"]["type"], "object");
     }

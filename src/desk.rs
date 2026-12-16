@@ -12,6 +12,8 @@ pub struct Editor {
 }
 pub struct Desk {
     pub db: Store,
+    pub sharing_panel: bool,
+    pub writable: bool,
     pub scope: Scope,
     pub folders: Vec<(i64, String)>,
     pub items: Vec<Note>,
@@ -24,7 +26,7 @@ pub struct Desk {
     pub error: String,
 }
 impl Desk {
-    fn refresh(&mut self) -> Result<(), String> {
+    pub fn refresh(&mut self) -> Result<(), String> {
         self.folders = self.db.folders()?;
         self.items = self.db.search(self.scope, &self.query)?;
         self.links = if let Some(e) = &self.editor {
@@ -94,6 +96,8 @@ impl Studio {
             }
         });
         self.desk = Some(Desk {
+            sharing_panel: false,
+            writable: false,
             search,
             query: String::new(),
             links: vec![],

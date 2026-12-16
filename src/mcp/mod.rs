@@ -1,5 +1,6 @@
 //! One local stdio process per MCP client. The GUI owns the video and review state.
 mod bridge;
+mod notes;
 mod server;
 pub use bridge::Sharing;
 pub use server::serve;
@@ -58,6 +59,7 @@ struct Batch {
 
 #[derive(Serialize, Deserialize)]
 enum Request {
+    Notes(notes::Action),
     Info,
     Capture(Scene),
     Context(Scene),

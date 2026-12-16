@@ -102,7 +102,25 @@ impl Studio {
                     .gap_2()
                     .px_2()
                     .child(logo())
-                    .child(bold().text_size(px(19.)).child("이어록")),
+                    .child(bold().text_size(px(19.)).child("이어록"))
+                    .child(div().flex_1())
+                    .child(
+                        button(
+                            "share-notes",
+                            if self.sharing.is_some() {
+                                "공유 중"
+                            } else {
+                                "MCP"
+                            },
+                            self.sharing.is_some(),
+                        )
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            if let Some(d) = &mut s.desk {
+                                d.sharing_panel = !d.sharing_panel;
+                                cx.notify();
+                            }
+                        })),
+                    ),
             )
             .child(
                 row()
@@ -153,6 +171,19 @@ impl Studio {
             )
             .child(list);
         let mut pane = column().flex_1().min_w_0().h_full();
+        if d.sharing_panel {
+            let active = self.sharing.is_some();
+            pane=pane.child(column().px_5().py_3().gap_2().bg(rgb(PALE)).flex_shrink_0()
+                .child(bold().child("로컬 MCP  ·  노트 보관함"))
+                .child(label("공유 중에는 이 Mac의 같은 사용자로 실행된 앱에서 휴지통을 제외한 전체 노트를 검색하고 읽을 수 있어요. 영상 화면으로 가면 공유가 끝나요."))
+                .child(row().gap_2()
+                    .child(button("share-toggle",if active{"공유 종료"}else{"읽기 공유 시작"},true).on_click(cx.listener(|s,_,w,cx|s.toggle_share(w,cx))))
+                    .when(active,|bar|bar.child(button("write-toggle",if d.writable{"쓰기 중지"}else{"생성·수정 허용"},false)
+                        .on_click(cx.listener(|s,_,_,cx|{if let Some(d)=&mut s.desk{d.writable = !d.writable;cx.notify()}}))))
+                    .child(button("register-notes","Codex 자동 등록",false).on_click(cx.listener(|s,_,_,cx|s.codex_setup(true,cx))))
+                    .child(button("check-notes","등록 확인",false).on_click(cx.listener(|s,_,_,cx|s.codex_setup(false,cx)))))
+                .when(!self.setup_report.is_empty(),|v|v.child(label(self.setup_report.clone()))));
+        }
         if let Some(e) = &d.editor {
             let preview = e.preview || e.note.trashed;
             let folder = d
@@ -393,6 +424,18 @@ impl Studio {
             )
         } else {
             "로컬 보관함".into()
+        };
+        let status = if self.sharing.is_some() {
+            format!(
+                "MCP {}  ·  {status}",
+                if d.writable {
+                    "읽기·쓰기"
+                } else {
+                    "읽기 전용"
+                }
+            )
+        } else {
+            status
         };
         row().size_full().child(sidebar.h_full()).child(
             pane.child(

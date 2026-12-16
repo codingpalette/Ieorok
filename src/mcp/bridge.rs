@@ -134,18 +134,26 @@ impl Studio {
 
     pub fn toggle_share(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.sharing.take().is_some() {
+            if let Some(d) = &mut self.desk {
+                d.writable = false;
+                d.error.clear();
+            }
             self.message = "MCP 공유를 종료했어요.".into();
             cx.notify();
             return;
         }
-        if self.duration == 0
-            || !matches!(self.assistant.as_ref().map(|p| &p.page), Some(Page::Mcp))
+        if self.desk.is_none()
+            && (self.duration == 0
+                || !matches!(self.assistant.as_ref().map(|p| &p.page), Some(Page::Mcp)))
         {
             return;
         }
         let (lock, listener) = match bind(directory()) {
             Ok(pair) => pair,
             Err(_) => {
+                if let Some(d) = &mut self.desk {
+                    d.error = "다른 이어록의 공유 상태와 ~/.ieorok 권한을 확인하세요.".into();
+                }
                 if let Some(p) = &mut self.assistant {
                     p.status = "다른 이어록의 공유 상태와 ~/.ieorok 폴더 권한을 확인하세요.".into();
                 }
@@ -218,7 +226,40 @@ impl Studio {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Reply, String> {
-        let movie = self.movie.clone().ok_or("영상을 열어 주세요.")?;
+        if let Request::Notes(action) = req {
+            if self.sharing.is_none() || self.desk.is_none() {
+                return Err("노트 보관함에서 MCP 공유를 켜세요.".into());
+            }
+            if !self.sync_note(cx) {
+                return Err("저장 중인 편집 내용이 있어요.".into());
+            }
+            let d = self.desk.as_mut().unwrap();
+            let writes = action.writes();
+            let reply = notes::run(&d.db, action, d.writable)?;
+            if writes {
+                let active = d.editor.as_ref().is_some_and(|e| e.note.id == reply["id"]);
+                if active {
+                    let id = reply["id"].as_str().unwrap().to_owned();
+                    self.select_note(&id, w, cx);
+                } else {
+                    d.refresh()?;
+                }
+            }
+            if let Some(d) = &mut self.desk {
+                d.error = if writes {
+                    "MCP로 노트를 저장했어요."
+                } else {
+                    "MCP에서 노트를 조회했어요."
+                }
+                .into();
+            }
+            cx.notify();
+            return Ok(Reply::info(reply));
+        }
+        let movie = self
+            .movie
+            .clone()
+            .ok_or("영상 편집 화면에서 해당 영상을 공유하세요.")?;
         let duration = self.duration;
         if duration == 0 {
             return Err("영상 준비 중입니다.".into());
@@ -227,6 +268,7 @@ impl Studio {
         let video_id = sharing.id.clone();
         let path = script_path(&movie).with_extension("draft.json");
         let (key, label) = match &req {
+            Request::Notes(_) => unreachable!(),
             Request::Info => (None, "영상 정보 조회"),
             Request::Capture(a) => (Some(&a.video_id), "장면 캡처 요청"),
             Request::Context(a) => (Some(&a.video_id), "장면과 이전 대사 요청"),
@@ -245,6 +287,7 @@ impl Studio {
         cx.notify();
         let context = matches!(req, Request::Context(_));
         match req {
+            Request::Notes(_) => unreachable!(),
             Request::Info => {
                 let draft = Draft::load(&path).ok();
                 Ok(Reply::info(json!({
