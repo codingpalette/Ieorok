@@ -11,7 +11,7 @@ pub fn times(ms: u64, duration: u64) -> [u64; 5] {
 
 // Grok Bot's draft link accepts at most 1,000 characters. Budget UTF-16 units
 // so emoji cannot overflow the limit in a JS client.
-fn clip(text: &str, max: usize) -> String {
+pub fn clip(text: &str, max: usize) -> String {
     if text.encode_utf16().count() <= max {
         return text.to_owned();
     }

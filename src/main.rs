@@ -3,6 +3,7 @@ mod assistant;
 mod automation;
 mod bots;
 mod player;
+mod references;
 mod script;
 mod ui;
 mod writer;
@@ -433,6 +434,17 @@ impl Studio {
         let cmd = key.modifiers.platform;
         let plain = !key.modifiers.modified() && self.edit.is_none();
         match key.key.as_str() {
+            "escape" if self.assistant.as_ref().is_some_and(|p| p.job.is_some()) => {
+                self.cancel_ai(cx)
+            }
+            "escape"
+                if self
+                    .assistant
+                    .as_ref()
+                    .is_some_and(|p| !matches!(p.page, automation::Page::Scene)) =>
+            {
+                self.ai_page(automation::Page::Scene, window, cx)
+            }
             "j" if cmd && self.duration > 0 => self.toggle_assistant(window, cx),
             "escape" if self.assistant.is_some() => {
                 use assistant::Picker;

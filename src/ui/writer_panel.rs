@@ -58,8 +58,8 @@ impl Studio {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .p_5()
-            .gap_3();
+            .p_4()
+            .gap_2();
         if !p.responses.is_empty() {
             view = view
                 .child(section("대사를 선택하면 편집창에 추가돼요"))
@@ -101,7 +101,7 @@ impl Studio {
             let preview = row()
                 .flex_shrink_0()
                 .w_full()
-                .h(px(119.))
+                .h(px(100.))
                 .bg(rgb(0x151b2c))
                 .rounded_lg()
                 .overflow_hidden()
@@ -228,19 +228,26 @@ impl Studio {
                     .flex_shrink_0()
                     .gap_1()
                     .child(
-                        row()
-                            .justify_between()
-                            .child(section("참고 유튜브 · 요청 사항"))
-                            .child(
-                                hint(format!("{count} / 360"))
-                                    .when(count > 360, |d| d.text_color(rgb(0xb93d3d))),
-                            ),
+                        row().justify_between().child(section("요청 사항")).child(
+                            hint(format!("{count} / 360"))
+                                .when(count > 360, |d| d.text_color(rgb(0xb93d3d))),
+                        ),
                     )
                     .child(Input::new(&p.notes).h(px(65.)).w_full());
                 let guide = hint(
                     "그록봇의 빈 입력창에 요청문이 채워져요. ⌘ V로 장면을 붙여넣고 확인 후 직접 보내세요.",
                 );
+                let nav = row().flex_shrink_0().gap_2().child(
+                    button("references", "", false)
+                        .flex_1()
+                        .child(format!(
+                            "참고 유튜브  ·  {}",
+                            p.refs.iter().filter(|r| r.enabled).count()
+                        ))
+                        .on_click(cx.listener(|s, _, w, cx| s.references(w, cx))),
+                );
                 view = view
+                    .child(nav)
                     .child(
                         row()
                             .flex_shrink_0()

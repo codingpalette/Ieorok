@@ -58,6 +58,87 @@ impl Studio {
         let title;
         match &p.page {
             Page::Scene => return None,
+            Page::References { link, text } => {
+                title = "참고 유튜브";
+                let guide = if p.ref_error {
+                    "참고 영상 목록을 읽지 못했어요. 저장 파일을 확인하세요."
+                } else if matches!(self.engine(p), Engine::Mac) {
+                    "URL만 입력하면 yt-dlp로 공개 자막을 찾아요. 자막을 붙여넣으면 Mac에서 바로 분석해요."
+                } else {
+                    "선택한 루틴이 링크 또는 입력한 자막 표본을 읽고 분석해요."
+                };
+                body = body
+                    .child(help(guide))
+                    .child(Input::new(link).w_full())
+                    .child(Input::new(text).h(px(78.)).w_full())
+                    .child(bold().child(format!("이 영상의 참고 자료  ·  {}", p.refs.len())))
+                    .when(p.refs.is_empty(), |d| {
+                        d.child(help(
+                            "분석한 말투와 전개 방식을 장면 추천과 전체 초안에 활용해요.",
+                        ))
+                    })
+                    .children(p.refs.iter().enumerate().map(|(i, r)| {
+                        let url = r.url.clone();
+                        column()
+                            .flex_shrink_0()
+                            .rounded_lg()
+                            .gap_2()
+                            .p_3()
+                            .bg(rgb(if r.enabled { PALE } else { 0xf5f6f8 }))
+                            .child(
+                                row()
+                                    .gap_2()
+                                    .child(
+                                        bold()
+                                            .id(("open-ref", i))
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .cursor_pointer()
+                                            .child(r.title.clone())
+                                            .on_click(move |_, _, cx| {
+                                                if let Ok(u) = crate::references::canonical(&url) {
+                                                    cx.open_url(&u);
+                                                }
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(("ref-enable", i))
+                                            .cursor_pointer()
+                                            .text_color(rgb(BLUE))
+                                            .child(if r.enabled {
+                                                "✓ 적용 중"
+                                            } else {
+                                                "적용하기"
+                                            })
+                                            .on_click(cx.listener(move |s, _, _, cx| {
+                                                s.edit_ref(i, false, cx)
+                                            })),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(("ref-delete", i))
+                                            .cursor_pointer()
+                                            .text_color(rgb(MUTED))
+                                            .child("삭제")
+                                            .on_click(cx.listener(move |s, _, _, cx| {
+                                                s.edit_ref(i, true, cx)
+                                            })),
+                                    ),
+                            )
+                            .child(help(r.style.clone()).text_color(rgb(INK)))
+                    }));
+                if !p.ref_error {
+                    footer = footer.child(
+                        button("analyze-ref", "", true)
+                            .flex_1()
+                            .h(px(42.))
+                            .child(format!("{}로 분석하고 저장", self.engine_name(p)))
+                            .on_click(cx.listener(|s, _, w, cx| s.analyze_ref(w, cx))),
+                    );
+                }
+            }
             Page::Setup { url, key } => {
                 title = "자동 추천 설정";
                 body=body.child(bold().child(format!("사용 중  ·  {}",self.engine_name(p))))

@@ -21,6 +21,7 @@ pub enum Engine {
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Scene,
+    Style,
 }
 type Result<T> = std::result::Result<T, String>;
 

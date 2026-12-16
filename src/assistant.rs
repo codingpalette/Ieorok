@@ -19,6 +19,8 @@ pub enum Picker {
 }
 
 pub struct Panel {
+    pub refs: Vec<crate::references::Reference>,
+    pub ref_error: bool,
     pub page: crate::automation::Page,
     pub job: Option<crate::automation::Running>,
     pub ms: u64,
@@ -36,8 +38,12 @@ pub struct Panel {
 
 impl Panel {
     pub fn request(&self, cues: &[Cue], cx: &App) -> String {
-        self.bots
-            .request(self.ms, cues, self.notes.read(cx).value().as_ref())
+        let notes = self.notes.read(cx).value();
+        self.bots.request(
+            self.ms,
+            cues,
+            &crate::references::with_styles(&notes, &self.refs),
+        )
     }
 }
 
@@ -101,6 +107,7 @@ impl Studio {
             }
         });
         // Dropping the panel cancels this task. A slow capture can't populate a new scene.
+        let refs = crate::references::load(&movie);
         let task = cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -118,6 +125,8 @@ impl Studio {
             });
         });
         self.assistant = Some(Panel {
+            ref_error: refs.is_err(),
+            refs: refs.unwrap_or_default(),
             page: crate::automation::Page::Scene,
             job: None,
             ms,
