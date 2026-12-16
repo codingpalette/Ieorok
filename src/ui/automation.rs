@@ -58,6 +58,136 @@ impl Studio {
         let title;
         match &p.page {
             Page::Scene => return None,
+            Page::Draft(d) => {
+                title = "전체 영상 초안";
+                let count = d.plan(self.duration, &self.cues).len();
+                let selected = d.rows.iter().filter(|c| d.selected(c.ms)).count();
+                body=body.child(bold().child(format!("{}  ·  {}  ·  참고 {}개",stamp(self.duration),self.engine_name(p),p.refs.iter().filter(|r|r.enabled).count())))
+                  .child(help("구간마다 전후 5초의 화면 5컷으로 한 문장을 만들어요. 기존 대사나 초안이 있는 구간은 건너뛰어요."));
+                if d.rows.is_empty() {
+                    body = body.child(row().gap_2().flex_shrink_0().children(
+                        crate::draft::INTERVALS.into_iter().map(|step| {
+                            let active = step == d.step;
+                            row()
+                                .id(("interval", step as usize))
+                                .flex_1()
+                                .rounded_md()
+                                .justify_center()
+                                .h(px(34.))
+                                .cursor_pointer()
+                                .bg(rgb(if active { BLUE } else { PALE }))
+                                .text_color(rgb(if active { WHITE } else { BLUE }))
+                                .child(format!("{step}초"))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    if let Some(Panel {
+                                        page: Page::Draft(d),
+                                        ..
+                                    }) = &mut s.assistant
+                                    {
+                                        d.step = step;
+                                        cx.notify();
+                                    }
+                                }))
+                        }),
+                    ));
+                }
+                if count > 0 {
+                    let start = if d.rows.is_empty() {
+                        "생성"
+                    } else {
+                        "이어서 생성"
+                    };
+                    if matches!(self.engine(p), Engine::Bot(_)) {
+                        body=body.child(help(format!("선택한 루틴에 장면과 요청문을 최대 {count}회 전달해요. 그록봇 사용량이 차감될 수 있어요.")));
+                    }
+                    body = body.child(
+                        button("run-draft", "", true)
+                            .flex_shrink_0()
+                            .h(px(40.))
+                            .child(format!("{}초 간격  ·  {count}개 {start}", d.step))
+                            .on_click(cx.listener(|s, _, _, cx| s.run_draft(cx))),
+                    );
+                } else if d.rows.is_empty() {
+                    body = body.child(help("빈 구간이 없어요. 더 짧은 간격을 선택해 보세요."));
+                }
+                if !d.rows.is_empty() {
+                    body = body
+                        .child(help(format!(
+                            "{}초 간격  ·  시간으로 이동하고 문장을 눌러 선택하세요.",
+                            d.step
+                        )))
+                        .children(d.rows.iter().enumerate().map(|(i, c)| {
+                            let ms = c.ms;
+                            let on = d.selected(ms);
+                            row()
+                                .flex_shrink_0()
+                                .gap_2()
+                                .rounded_md()
+                                .p_3()
+                                .bg(rgb(if on { PALE } else { 0xf5f6f8 }))
+                                .child(
+                                    time(ms)
+                                        .id(("jump", i))
+                                        .cursor_pointer()
+                                        .text_color(rgb(BLUE))
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            s.pause();
+                                            s.seek(ms, cx);
+                                        })),
+                                )
+                                .child(
+                                    row()
+                                        .id(("pick", i))
+                                        .flex_1()
+                                        .gap_2()
+                                        .cursor_pointer()
+                                        .child(
+                                            div()
+                                                .min_w_0()
+                                                .flex_1()
+                                                .text_color(rgb(if on { INK } else { MUTED }))
+                                                .child(c.text.clone()),
+                                        )
+                                        .child(
+                                            bold()
+                                                .text_color(rgb(if on { BLUE } else { MUTED }))
+                                                .child(if on { "✓" } else { "○" }),
+                                        )
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            if let Some(p) = &mut s.assistant
+                                                && let Page::Draft(d) = &mut p.page
+                                            {
+                                                d.toggle(ms);
+                                                p.status.clear();
+                                                cx.notify();
+                                            }
+                                        })),
+                                )
+                        }));
+                    footer = footer
+                        .child(
+                            button(
+                                "discard",
+                                if d.confirming {
+                                    "삭제 확인"
+                                } else {
+                                    "초안 지우기"
+                                },
+                                false,
+                            )
+                            .on_click(cx.listener(|s, _, _, cx| s.discard_draft(cx))),
+                        )
+                        .child(
+                            button("accept-draft", "", true)
+                                .flex_1()
+                                .h(px(40.))
+                                .child(format!("선택한 {selected}개 추가"))
+                                .on_click(cx.listener(|s, _, w, cx| s.apply_draft(w, cx))),
+                        );
+                } else {
+                    footer = footer.child(help("검토 후 선택한 대사만 목록에 추가돼요."));
+                }
+            }
             Page::References { link, text } => {
                 title = "참고 유튜브";
                 let guide = if p.ref_error {

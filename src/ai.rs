@@ -22,6 +22,7 @@ pub enum Engine {
 pub enum Mode {
     Scene,
     Style,
+    Draft,
 }
 type Result<T> = std::result::Result<T, String>;
 

@@ -23,6 +23,11 @@ mounted=yes
 app="$tmp/mount/이어록.app"
 codesign --verify --deep --strict "$app"
 lipo "$app/Contents/MacOS/ieorok" -verify_arch arm64
+if [ -f src/LocalAI.swift ]; then
+    test -x "$app/Contents/MacOS/IeorokAI"
+    lipo "$app/Contents/MacOS/IeorokAI" -verify_arch arm64
+    codesign --verify --strict "$app/Contents/MacOS/IeorokAI"
+fi
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
 test "$(readlink "$tmp/mount/Applications")" = /Applications
 hdiutil detach "$tmp/mount"

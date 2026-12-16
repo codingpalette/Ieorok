@@ -2,6 +2,7 @@ mod ai;
 mod assistant;
 mod automation;
 mod bots;
+mod draft;
 mod player;
 mod references;
 mod script;
@@ -42,7 +43,7 @@ struct Studio {
     dirty: bool,
     undo_delete: Option<Cue>,
     assistant: Option<assistant::Panel>,
-    hooks: std::collections::HashMap<String, ai::Hook>,
+    hooks: std::collections::HashMap<(String, String), ai::Hook>,
 }
 
 impl Studio {

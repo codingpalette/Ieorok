@@ -217,16 +217,31 @@ impl Studio {
     pub fn change_bot(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = &mut self.assistant else { return };
         let removing = matches!(change, Change::Remove(_));
+        let previous = match &change {
+            Change::Remove(index) | Change::Save(Some(index), _) => p
+                .bots
+                .entries
+                .get(*index)
+                .map(|b| (b.name.clone(), b.target.clone())),
+            _ => None,
+        };
         match p.bots.apply(&folder(), change) {
-            Ok(()) => self.show_picker(
-                if removing {
-                    Picker::List
-                } else {
-                    Picker::Closed
-                },
-                w,
-                cx,
-            ),
+            Ok(()) => {
+                if let Some(key) = previous
+                    && key != p.route()
+                {
+                    self.hooks.remove(&key);
+                }
+                self.show_picker(
+                    if removing {
+                        Picker::List
+                    } else {
+                        Picker::Closed
+                    },
+                    w,
+                    cx,
+                )
+            }
             Err(e) => {
                 p.status = e.into();
                 cx.notify();

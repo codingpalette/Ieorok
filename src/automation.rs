@@ -10,6 +10,7 @@ use std::sync::{
 
 pub enum Page {
     Scene,
+    Draft(crate::draft::Draft),
     References {
         link: Entity<InputState>,
         text: Entity<InputState>,
@@ -32,10 +33,10 @@ impl Drop for Running {
 }
 
 impl Panel {
-    fn route(&self) -> String {
+    pub(crate) fn route(&self) -> (String, String) {
         self.bots
             .active()
-            .map(|b| format!("{}:{}", b.name, b.target))
+            .map(|b| (b.name.clone(), b.target.clone()))
             .unwrap_or_default()
     }
 }
@@ -56,6 +57,9 @@ impl Studio {
         let (Some(p), Some(movie)) = (&mut self.assistant, &self.movie) else {
             return;
         };
+        if p.ref_error || p.job.is_some() {
+            return;
+        }
         let mut updated = p.refs.clone();
         if index >= updated.len() {
             return;
@@ -184,7 +188,14 @@ impl Studio {
     pub fn cancel_ai(&mut self, cx: &mut Context<Self>) {
         if let Some(p) = &mut self.assistant {
             p.job = None;
-            p.status = "이어록에서 중지했어요. 이미 접수된 외부 루틴은 계속될 수 있어요.".into();
+            p.status = if self.hooks.contains_key(&p.route()) {
+                "이어록에서 중지했어요. 이미 접수된 외부 루틴은 계속될 수 있어요."
+            } else if matches!(p.page, Page::Draft(_)) {
+                "중지했어요. 완료된 구간은 저장돼 있어요."
+            } else {
+                "중지했어요."
+            }
+            .into();
             cx.notify();
         }
     }
@@ -242,6 +253,189 @@ impl Studio {
         p.status.clear();
         p.job = Some(Running {
             progress,
+            stop,
+            _task: task,
+        });
+        cx.notify();
+    }
+}
+
+impl Studio {
+    pub fn open_draft(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(movie) = &self.movie else { return };
+        match crate::draft::Draft::load(&script_path(movie).with_extension("draft.json")) {
+            Ok(d) => self.ai_page(Page::Draft(d), w, cx),
+            Err(_) => {
+                if let Some(p) = &mut self.assistant {
+                    p.status = "기존 초안 파일을 읽지 못했어요. 파일을 확인하세요.".into();
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    pub fn discard_draft(&mut self, cx: &mut Context<Self>) {
+        let (Some(movie), Some(p)) = (&self.movie, &mut self.assistant) else {
+            return;
+        };
+        let Page::Draft(d) = &mut p.page else { return };
+        if !d.confirming {
+            d.confirming = true;
+            p.status = "초안을 모두 지우려면 한 번 더 누르세요. 기존 대사는 유지돼요.".into();
+        } else {
+            let blank = crate::draft::Draft::default();
+            match blank.save(&script_path(movie).with_extension("draft.json")) {
+                Ok(()) => {
+                    *d = blank;
+                    p.status.clear();
+                }
+                Err(e) => p.status = e,
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn apply_draft(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let (Some(movie), Some(p)) = (&self.movie, &mut self.assistant) else {
+            return;
+        };
+        let Page::Draft(d) = &p.page else { return };
+        let (merged, left) = d.merge(self.duration, &self.cues);
+        let count = merged.len() - self.cues.len();
+        if count == 0 {
+            p.status = "추가할 수 있는 빈 구간을 선택하세요.".into();
+            cx.notify();
+            return;
+        }
+        let path = script_path(movie);
+        let saved = serde_json::to_vec(&merged)
+            .map_err(io::Error::other)
+            .and_then(|bytes| write_atomic(&path, &bytes));
+        if saved.is_err() {
+            p.status = "대사를 저장하지 못해 초안을 유지했어요.".into();
+            cx.notify();
+            return;
+        }
+        self.cues = merged;
+        self.dirty = false;
+        let result = left.save(&path.with_extension("draft.json"));
+        self.close_assistant(w, cx);
+        self.message = if result.is_err() {
+            format!("{count}개 추가됨 · 초안 정리 실패")
+        } else {
+            format!("초안에서 대사 {count}개 추가됨")
+        };
+        cx.notify();
+    }
+
+    pub fn run_draft(&mut self, cx: &mut Context<Self>) {
+        let (Some(movie), Some(p)) = (self.movie.clone(), &self.assistant) else {
+            return;
+        };
+        let Page::Draft(d) = &p.page else { return };
+        let duration = self.duration;
+        let times = d.plan(duration, &self.cues);
+        let total = times.len();
+        if p.job.is_some() || total == 0 {
+            return;
+        }
+        let engine = self.engine(p);
+        let profile = p
+            .bots
+            .active()
+            .map(|b| b.instruction.clone())
+            .unwrap_or_default();
+        let notes = p.notes.read(cx).value();
+        if notes.encode_utf16().count() > 360 {
+            self.assistant.as_mut().unwrap().status =
+                "돌아가서 요청 사항을 360자 이내로 줄여 주세요.".into();
+            cx.notify();
+            return;
+        }
+        let notes = crate::references::with_styles(&notes, &p.refs);
+        let path = script_path(&movie).with_extension("draft.json");
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let mut missed = 0;
+            let local = matches!(engine, Engine::Mac);
+            let mut consecutive_errors = 0;
+            for (i, ms) in times.into_iter().enumerate() {
+                if flag.load(Ordering::Acquire) {
+                    return;
+                }
+                let Ok(Some(prompt)) = this.update(cx, |s, cx| {
+                    let p = s.assistant.as_mut()?;
+                    let Page::Draft(d) = &p.page else { return None };
+                    p.job.as_mut()?.progress = format!(
+                        "전체 초안  ·  {} / {}  ·  {}\n완료된 구간은 자동으로 저장돼요.",
+                        i + 1,
+                        total,
+                        script::stamp(ms)
+                    );
+                    cx.notify();
+                    Some(d.prompt(ms, duration, &s.cues, &notes, &profile))
+                }) else {
+                    return;
+                };
+                let (engine, movie, stop) = (engine.clone(), movie.clone(), flag.clone());
+                let cue = cx
+                    .background_executor()
+                    .spawn(async move {
+                        crate::draft::generate(&engine, &movie, ms, duration, &prompt, &stop)
+                    })
+                    .await;
+                if flag.load(Ordering::Acquire) {
+                    return;
+                }
+                let keep_going = this.update(cx, |s, cx| {
+                    let Some(p) = &mut s.assistant else {
+                        return false;
+                    };
+                    let Page::Draft(d) = &mut p.page else {
+                        return false;
+                    };
+                    if cue.is_err() {
+                        consecutive_errors += 1;
+                        missed += 1;
+                        // Never automatically send more external jobs after a webhook error.
+                        if local && consecutive_errors < 3 && i + 1 < total {
+                            return true;
+                        }
+                    } else {
+                        consecutive_errors = 0;
+                    }
+                    let result = cue.and_then(|cue| d.record(&path, cue));
+                    match result {
+                        Ok(()) if i + 1 < total => return true,
+                        Ok(()) if missed > 0 => {
+                            p.status = format!(
+                                "{}개 생성 · {missed}개 건너뜀. 빈 구간을 다시 시도할 수 있어요.",
+                                total - missed
+                            )
+                        }
+                        Ok(()) => {
+                            p.status =
+                                format!("{total}개를 만들었어요. 시간을 눌러 장면을 확인하세요.")
+                        }
+                        Err(e) => p.status = format!("{}에서 중지했어요. {e}", script::stamp(ms)),
+                    }
+                    p.job = None;
+                    cx.notify();
+                    false
+                });
+                if !matches!(keep_going, Ok(true)) {
+                    return;
+                }
+            }
+        });
+        let p = self.assistant.as_mut().unwrap();
+        if let Page::Draft(d) = &mut p.page {
+            d.confirming = false
+        }
+        p.status.clear();
+        p.job = Some(Running {
+            progress: "전체 초안을 준비하고 있어요.".into(),
             stop,
             _task: task,
         });

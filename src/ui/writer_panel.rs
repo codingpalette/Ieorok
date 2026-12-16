@@ -170,7 +170,7 @@ impl Studio {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .child(format!("보낼 대상  ·  {}", p.bots.label())),
+                                    .child(format!("선택한 Bot  ·  {}", p.bots.label())),
                             )
                             .child(hint(format!("{} / 1,000", prompt.encode_utf16().count()))),
                     )
@@ -234,18 +234,24 @@ impl Studio {
                         ),
                     )
                     .child(Input::new(&p.notes).h(px(65.)).w_full());
-                let guide = hint(
-                    "그록봇의 빈 입력창에 요청문이 채워져요. ⌘ V로 장면을 붙여넣고 확인 후 직접 보내세요.",
-                );
-                let nav = row().flex_shrink_0().gap_2().child(
-                    button("references", "", false)
-                        .flex_1()
-                        .child(format!(
-                            "참고 유튜브  ·  {}",
-                            p.refs.iter().filter(|r| r.enabled).count()
-                        ))
-                        .on_click(cx.listener(|s, _, w, cx| s.references(w, cx))),
-                );
+                let guide = hint("Grok Bot 열기를 사용하면 ⌘ V로 장면을 붙여넣고 직접 보내세요.");
+                let nav = row()
+                    .flex_shrink_0()
+                    .gap_2()
+                    .child(
+                        button("references", "", false)
+                            .flex_1()
+                            .child(format!(
+                                "참고 유튜브  ·  {}",
+                                p.refs.iter().filter(|r| r.enabled).count()
+                            ))
+                            .on_click(cx.listener(|s, _, w, cx| s.references(w, cx))),
+                    )
+                    .child(
+                        button("whole", "전체 초안", false)
+                            .flex_1()
+                            .on_click(cx.listener(|s, _, w, cx| s.open_draft(w, cx))),
+                    );
                 view = view
                     .child(nav)
                     .child(
