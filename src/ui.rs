@@ -1,0 +1,650 @@
+use super::*;
+use gpui::prelude::FluentBuilder;
+use gpui_component::{Icon, IconName, input::Input};
+use script::stamp;
+
+const INK: u32 = 0x1b2430;
+const MUTED: u32 = 0x687180;
+const BORDER: u32 = 0xe3e6eb;
+const BLUE: u32 = 0x495fe6;
+const PALE: u32 = 0xeef1ff;
+const WHITE: u32 = 0xffffff;
+
+fn row() -> Div {
+    div().flex().items_center()
+}
+fn column() -> Div {
+    div().flex().flex_col()
+}
+fn bold() -> Div {
+    div().font_weight(FontWeight::SEMIBOLD)
+}
+fn time(ms: u64) -> Div {
+    div()
+        .font_family("Menlo")
+        .text_size(px(13.))
+        .child(stamp(ms))
+}
+fn icon(name: IconName) -> Icon {
+    Icon::new(name).size(px(16.))
+}
+fn key(name: &'static str) -> Div {
+    row()
+        .justify_center()
+        .h(px(24.))
+        .min_w(px(25.))
+        .px_2()
+        .bg(rgb(0xf6f7f9))
+        .border_1()
+        .border_color(rgb(BORDER))
+        .rounded(px(5.))
+        .text_size(px(12.))
+        .text_color(rgb(0x525c6d))
+        .child(name)
+}
+
+fn button(id: &'static str, label: &'static str, primary: bool) -> Stateful<Div> {
+    row()
+        .id(id)
+        .justify_center()
+        .gap_2()
+        .h(px(34.))
+        .px_3()
+        .rounded(px(8.))
+        .cursor_pointer()
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .when(primary, |d| {
+            d.bg(rgb(BLUE))
+                .text_color(rgb(WHITE))
+                .hover(|d| d.bg(rgb(0x374dcf)))
+        })
+        .when(!primary, |d| {
+            d.bg(rgb(WHITE))
+                .border_1()
+                .border_color(rgb(BORDER))
+                .hover(|d| d.bg(rgb(0xf3f5fa)))
+        })
+        .when(!label.is_empty(), |d| d.child(label))
+}
+
+fn logo() -> Div {
+    row()
+        .justify_center()
+        .gap(px(3.))
+        .size(px(32.))
+        .bg(rgb(BLUE))
+        .rounded(px(10.))
+        .children(
+            [9., 18., 13.]
+                .into_iter()
+                .map(|h| div().w(px(3.)).h(px(h)).rounded_full().bg(rgb(WHITE))),
+        )
+}
+
+impl Studio {
+    fn header(&self, cx: &mut Context<Self>) -> Div {
+        let movie = self
+            .movie
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|s| s.to_string_lossy().into_owned());
+        row()
+            .h(px(66.))
+            .flex_shrink_0()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .px_5()
+            .gap_3()
+            .child(logo())
+            .child(bold().text_size(px(19.)).child("이어록"))
+            .child(div().h(px(18.)).w(px(1.)).bg(rgb(BORDER)).mx_1())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(MUTED))
+                    .child(movie.unwrap_or_else(|| "롱폼 대사 편집기".into())),
+            )
+            .child(
+                button("open", "", false)
+                    .child(icon(IconName::FolderOpen))
+                    .child("영상 열기")
+                    .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
+            )
+            .when(self.duration > 0, |d| {
+                d.child(
+                    button("import", "대사 불러오기", false)
+                        .on_click(cx.listener(|s, _, w, cx| s.choose(true, w, cx))),
+                )
+            })
+            .when(!self.cues.is_empty(), |d| {
+                d.child(
+                    button("export", "", false)
+                        .child(icon(IconName::ArrowUp))
+                        .child("내보내기")
+                        .on_click(cx.listener(|s, _, _, cx| s.export(cx))),
+                )
+            })
+    }
+
+    fn track_bar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let ratio = self.position as f32 / self.duration.max(1) as f32;
+        let track = self.track.clone();
+        let marks = self
+            .cues
+            .iter()
+            .map(|c| c.ms as f32 / self.duration.max(1) as f32)
+            .filter(|fraction| *fraction <= 1.)
+            .collect::<Vec<_>>();
+        div()
+            .id("track")
+            .relative()
+            .w_full()
+            .h(px(28.))
+            .flex_shrink_0()
+            .child(
+                canvas(
+                    move |b, _, _| track.set(b),
+                    move |b, _, w, _| {
+                        let center = b.center().y;
+                        let width = b.size.width;
+                        let left = b.origin.x;
+                        let progress = width * ratio.clamp(0., 1.);
+                        let bar =
+                            |width| Bounds::new(point(left, center - px(2.)), size(width, px(4.)));
+                        w.paint_quad(fill(bar(width), rgb(0x49505f)).corner_radii(px(2.)));
+                        w.paint_quad(fill(bar(progress), rgb(0x8b9dff)).corner_radii(px(2.)));
+                        for mark in marks {
+                            w.paint_quad(fill(
+                                Bounds::new(
+                                    point(left + width * mark, center - px(5.)),
+                                    size(px(2.), px(10.)),
+                                ),
+                                rgb(0xc7d0ff),
+                            ));
+                        }
+                        w.paint_quad(
+                            fill(
+                                Bounds::new(
+                                    point(left + progress - px(6.), center - px(6.)),
+                                    size(px(12.), px(12.)),
+                                ),
+                                rgb(WHITE),
+                            )
+                            .corner_radii(px(6.)),
+                        );
+                    },
+                )
+                .size_full(),
+            )
+            .when(self.duration > 0, |d| {
+                d.cursor_pointer().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|s, event: &MouseDownEvent, _, cx| {
+                        s.scrubbing = true;
+                        s.scrub(event.position.x, cx);
+                    }),
+                )
+            })
+    }
+
+    fn controls(&self, cx: &mut Context<Self>) -> Div {
+        let enabled = self.duration > 0;
+        let control = |id, label: &'static str| {
+            row()
+                .id(id)
+                .justify_center()
+                .w(px(46.))
+                .h(px(34.))
+                .rounded_lg()
+                .text_size(px(14.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(label)
+                .when(enabled, |d| {
+                    d.cursor_pointer().hover(|d| d.bg(rgb(0x343b4b)))
+                })
+        };
+        let mut play = row()
+            .id("play")
+            .justify_center()
+            .rounded_full()
+            .size(px(38.))
+            .text_color(rgb(INK))
+            .bg(rgb(WHITE))
+            .text_size(px(17.))
+            .child(if self.playing { "❚❚" } else { "▶" });
+        if enabled {
+            play = play
+                .cursor_pointer()
+                .hover(|d| d.bg(rgb(0xc6d1ff)))
+                .on_click(cx.listener(|s, _, _, cx| s.toggle(cx)));
+        }
+        column()
+            .flex_shrink_0()
+            .px_6()
+            .pb_5()
+            .pt_2()
+            .gap_2()
+            .bg(rgb(0x1b202b))
+            .text_color(rgb(WHITE))
+            .when(!enabled, |d| d.opacity(0.45))
+            .child(self.track_bar(cx))
+            .child(
+                row()
+                    .justify_between()
+                    .child(
+                        row()
+                            .gap_2()
+                            .flex_1()
+                            .child(time(self.position))
+                            .child(div().text_color(rgb(0x858e9d)).child("/"))
+                            .child(time(self.duration).text_color(rgb(0xaab3c5))),
+                    )
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(
+                                control("rewind", "−3s").on_click(cx.listener(|s, _, _, cx| {
+                                    s.seek(s.position.saturating_sub(3000), cx)
+                                })),
+                            )
+                            .child(play)
+                            .child(control("forward", "+3s").on_click(
+                                cx.listener(|s, _, _, cx| s.seek(s.position + 3000, cx)),
+                            )),
+                    )
+                    .child(
+                        row().flex_1().justify_end().child(
+                            row()
+                                .id("rate")
+                                .justify_center()
+                                .rounded_md()
+                                .px_3()
+                                .h(px(29.))
+                                .bg(rgb(0x303746))
+                                .child(format!("{}×", self.speed))
+                                .when(enabled, |d| {
+                                    d.cursor_pointer().hover(|d| d.bg(rgb(0x424c60))).on_click(
+                                        cx.listener(|s, _, _, cx| {
+                                            let speeds = [0.5, 0.75, 1., 1.25, 1.5, 2.];
+                                            let i = speeds
+                                                .iter()
+                                                .position(|v| *v == s.speed)
+                                                .unwrap_or(2);
+                                            s.speed = speeds[(i + 1) % speeds.len()];
+                                            if s.playing
+                                                && let Some(p) = &s.player
+                                            {
+                                                p.rate(s.speed);
+                                            }
+                                            cx.notify();
+                                        }),
+                                    )
+                                }),
+                        ),
+                    ),
+            )
+    }
+
+    fn viewer(&self, cx: &mut Context<Self>) -> Div {
+        let mut stage = column()
+            .id("screen")
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .items_center()
+            .justify_center()
+            .gap_4()
+            .bg(rgb(0x10131b));
+        if let Some(player) = self.player.clone() {
+            stage = stage
+                .child(canvas(move |b, _, _| player.layout(b), |_, _, _, _| {}).size_full())
+                .cursor_pointer()
+                .on_click(cx.listener(|s, _, _, cx| s.toggle(cx)));
+        } else {
+            stage = stage
+                .bg(linear_gradient(
+                    155.,
+                    linear_color_stop(rgb(0x252e48), 0.),
+                    linear_color_stop(rgb(0x10131d), 1.),
+                ))
+                .child(
+                    row().gap(px(5.)).mb_3().children(
+                        [
+                            10., 23., 39., 20., 52., 32., 68., 43., 24., 47., 18., 31., 13.,
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, h)| {
+                            div()
+                                .w(px(5.))
+                                .h(px(h))
+                                .rounded_full()
+                                .bg(rgb(0xa8b5ff))
+                                .opacity(1. - (i as f32 - 6.).abs() * 0.115)
+                        }),
+                    ),
+                )
+                .child(
+                    bold()
+                        .text_size(px(22.))
+                        .text_color(rgb(WHITE))
+                        .child("영상을 여기에 놓으세요"),
+                )
+                .child(
+                    div()
+                        .text_color(rgb(0xb3bdd1))
+                        .text_size(px(14.))
+                        .child("MP4, MOV 등 Mac에서 재생 가능한 영상"),
+                )
+                .child(
+                    button("first-open", "", true)
+                        .mt_2()
+                        .h(px(41.))
+                        .px_5()
+                        .child(icon(IconName::FolderOpen))
+                        .child("영상 선택")
+                        .child(div().text_color(rgb(0xd8dfff)).child("⌘ O"))
+                        .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
+                );
+        }
+        column()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(stage)
+            .child(self.controls(cx))
+    }
+
+    fn guide(&self) -> Div {
+        column().flex_1().justify_center().px(px(38.)).gap_3()
+            .child(bold().text_size(px(19.)).mb_1().child(if self.duration>0 {"첫 대사를 기록해 보세요"} else {"장면을 보며 대사 쓰기"}))
+            .child(div().text_color(rgb(MUTED)).text_size(px(14.)).line_height(px(23.)).mb_4()
+                .child("원하는 장면에서 ⌘ Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요."))
+            .children([("대사 쓰기 / 완료 후 재생","⌘ Enter"),("재생 / 일시 정지","⌘ K"),("3초 전후로 이동","⌘ ⌥ ←  →"),("영상 열기","⌘ O")].into_iter().map(|(name,binding)|
+                row().justify_between().h(px(37.)).child(name).child(key(binding))))
+    }
+
+    fn list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let active = self.active();
+        div()
+            .id("lines")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .px_3()
+            .py_3()
+            .children(self.cues.iter().enumerate().map(|(i, cue)| {
+                let editing = self.edit.as_ref().is_some_and(|e| e.index == i);
+                let current = active == Some(i);
+                let ms = cue.ms;
+                row()
+                    .id(("line", i))
+                    .items_start()
+                    .rounded_lg()
+                    .p_3()
+                    .gap_3()
+                    .mb_1()
+                    .when(current, |d| d.bg(rgb(PALE)))
+                    .when(!current, |d| d.hover(|d| d.bg(rgb(0xf6f7fa))))
+                    .child(
+                        time(ms)
+                            .id(("stamp", i))
+                            .mt(px(1.))
+                            .cursor_pointer()
+                            .text_color(rgb(BLUE))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.pause();
+                                s.seek(ms, cx)
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id(("text", i))
+                            .flex_1()
+                            .min_w_0()
+                            .cursor_text()
+                            .line_height(px(22.))
+                            .when(editing, |d| d.text_color(rgb(BLUE)))
+                            .child(if cue.text.is_empty() {
+                                "작성 중…".to_string()
+                            } else {
+                                cue.text.clone()
+                            })
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                s.pause();
+                                s.seek(ms, cx);
+                                s.edit_at(Some(i), w, cx);
+                            })),
+                    )
+            }))
+    }
+
+    fn editor(&self, cx: &mut Context<Self>) -> Div {
+        let mut panel = column()
+            .flex_shrink_0()
+            .border_t_1()
+            .border_color(rgb(BORDER))
+            .p_4()
+            .gap_3();
+        if let Some(edit) = &self.edit {
+            let ms = self.cues[edit.index].ms;
+            panel = panel
+                .child(
+                    row()
+                        .gap_3()
+                        .child(time(ms).text_color(rgb(BLUE)))
+                        .child(bold().child("대사 편집"))
+                        .child(div().flex_1())
+                        .child(
+                            button("retime", "현재 시각으로", false).on_click(cx.listener(
+                                |s, _, w, cx| {
+                                    s.pause();
+                                    let Some(index) = s.edit.as_ref().map(|e| e.index) else {
+                                        return;
+                                    };
+                                    let mut cue = s.cues.remove(index);
+                                    cue.ms = s.position;
+                                    let next = s.cues.partition_point(|c| c.ms <= cue.ms);
+                                    s.cues.insert(next, cue);
+                                    let edit = s.edit.as_mut().unwrap();
+                                    edit.index = next;
+                                    w.focus(&edit.input.focus_handle(cx));
+                                    s.scroll.scroll_to_item(next);
+                                    s.dirty = true;
+                                    s.save();
+                                    cx.notify();
+                                },
+                            )),
+                        ),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .border_1()
+                        .border_color(rgb(0x98a8fb))
+                        .rounded_lg()
+                        .p_2()
+                        .child(Input::new(&edit.input).appearance(false).h(px(92.))),
+                )
+                .child(
+                    row()
+                        .gap_2()
+                        .child(
+                            button("delete", "삭제", false)
+                                .text_color(rgb(0xbd3e48))
+                                .on_click(cx.listener(|s, _, w, cx| s.remove(w, cx))),
+                        )
+                        .child(div().flex_1())
+                        .child(button("done", "완료", false).on_click(cx.listener(
+                            |s, _, w, cx| {
+                                s.finish(w, cx);
+                            },
+                        )))
+                        .child(
+                            button("continue", "완료 후 재생  ⌘↵", true)
+                                .on_click(cx.listener(|s, _, w, cx| s.commit_or_stamp(w, cx))),
+                        ),
+                );
+        } else {
+            panel = panel.child(
+                button("new", "", true)
+                    .h(px(44.))
+                    .child(icon(IconName::Plus))
+                    .child("현재 시각에 대사 추가")
+                    .child(div().text_color(rgb(0xd8dfff)).child("⌘↵"))
+                    .on_click(cx.listener(|s, _, w, cx| s.edit_at(None, w, cx))),
+            );
+        }
+        panel
+    }
+
+    fn script_panel(&self, cx: &mut Context<Self>) -> Div {
+        let mut panel = column()
+            .w(relative(0.405))
+            .h_full()
+            .min_w(px(375.))
+            .bg(rgb(WHITE))
+            .child(
+                row()
+                    .h(px(58.))
+                    .flex_shrink_0()
+                    .px_5()
+                    .gap_2()
+                    .border_b_1()
+                    .border_color(rgb(BORDER))
+                    .child(bold().text_size(px(17.)).child("대사"))
+                    .child(
+                        bold()
+                            .px_2()
+                            .rounded_md()
+                            .text_color(rgb(BLUE))
+                            .bg(rgb(PALE))
+                            .child(self.cues.len().to_string()),
+                    )
+                    .child(div().flex_1())
+                    .when(!self.cues.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .text_color(rgb(MUTED))
+                                .text_size(px(12.))
+                                .child("시간 클릭으로 장면 이동"),
+                        )
+                    }),
+            );
+        if self.cues.is_empty() {
+            panel = panel.child(self.guide());
+        } else {
+            panel = panel.child(self.list(cx));
+        }
+        if self.duration > 0 {
+            panel = panel.child(self.editor(cx));
+        }
+        panel
+    }
+}
+
+impl Render for Studio {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let status = if self.dirty {
+            "저장 실패 · 내보내기로 대사를 보관하세요"
+        } else if !self.message.is_empty() {
+            &self.message
+        } else if self.player.is_some() && self.duration == 0 {
+            "영상 여는 중…"
+        } else if self.duration > 0 {
+            "이 Mac에 자동 저장"
+        } else {
+            "영상을 열면 작업을 시작할 수 있어요"
+        };
+        column()
+            .id("studio")
+            .size_full()
+            .bg(rgb(WHITE))
+            .text_color(rgb(INK))
+            .text_size(px(14.))
+            .track_focus(&self.focus)
+            .on_drop(cx.listener(|s, files: &ExternalPaths, w, cx| {
+                if let Some(file) = files.paths().first() {
+                    if matches!(
+                        file.extension().and_then(|ext| ext.to_str()),
+                        Some("md" | "markdown" | "txt")
+                    ) {
+                        if s.duration > 0 {
+                            s.pause();
+                            s.import(file.clone(), w, cx);
+                        } else {
+                            s.message = "대사를 연결할 영상을 먼저 열어 주세요.".into();
+                            cx.notify();
+                        }
+                    } else {
+                        s.open(file.clone(), w, cx);
+                    }
+                }
+            }))
+            .on_mouse_move(cx.listener(|s, event: &MouseMoveEvent, _, cx| {
+                if s.scrubbing && event.pressed_button == Some(MouseButton::Left) {
+                    s.scrub(event.position.x, cx);
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|s, _, _, _| s.scrubbing = false),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|s, _, _, _| s.scrubbing = false),
+            )
+            .child(self.header(cx))
+            .child(
+                row()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.viewer(cx))
+                    .child(self.script_panel(cx)),
+            )
+            .child(
+                row()
+                    .h(px(37.))
+                    .flex_shrink_0()
+                    .px_5()
+                    .gap_2()
+                    .border_t_1()
+                    .border_color(rgb(BORDER))
+                    .text_size(px(12.))
+                    .bg(rgb(0xf8f9fb))
+                    .text_color(rgb(MUTED))
+                    .child(div().rounded_full().size(px(7.)).bg(rgb(if self.dirty {
+                        0xbd3e48
+                    } else if self.duration > 0 {
+                        0x31a77e
+                    } else {
+                        0x949baa
+                    })))
+                    .child(div().flex_1().truncate().child(status.to_string()))
+                    .when(
+                        self.edit.is_none()
+                            && self
+                                .undo_delete
+                                .as_ref()
+                                .is_some_and(|c| !c.text.is_empty()),
+                        |d| {
+                            d.child(
+                                div()
+                                    .id("restore")
+                                    .cursor_pointer()
+                                    .text_color(rgb(BLUE))
+                                    .child("삭제 취소  ⌘Z")
+                                    .on_click(cx.listener(|s, _, _, cx| s.undo_remove(cx))),
+                            )
+                        },
+                    )
+                    .when(self.duration > 0, |d| {
+                        d.child("⌘ K   재생 / 정지       ⌘ ⌥ ←  →   3초 이동       ⌘ E   내보내기")
+                    }),
+            )
+    }
+}
