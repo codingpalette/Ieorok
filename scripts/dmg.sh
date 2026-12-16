@@ -22,7 +22,7 @@ hdiutil attach -readonly -nobrowse -mountpoint "$tmp/mount" "$tmp/$name"
 mounted=yes
 app="$tmp/mount/이어록.app"
 codesign --verify --deep --strict "$app"
-lipo -verify_arch arm64 "$app/Contents/MacOS/ieorok"
+lipo "$app/Contents/MacOS/ieorok" -verify_arch arm64
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
 test "$(readlink "$tmp/mount/Applications")" = /Applications
 hdiutil detach "$tmp/mount"
