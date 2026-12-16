@@ -3,6 +3,7 @@ use gpui::prelude::FluentBuilder;
 use gpui_component::{Icon, IconName, input::Input};
 use script::stamp;
 mod automation;
+mod desk;
 mod writer_panel;
 
 const INK: u32 = 0x1b2430;
@@ -99,7 +100,10 @@ impl Studio {
             .px_5()
             .gap_3()
             .child(logo())
-            .child(bold().text_size(px(19.)).child("이어록"))
+            .child(
+                button("library", "노트", false)
+                    .on_click(cx.listener(|s, _, w, cx| s.notebook(w, cx))),
+            )
             .child(div().h(px(18.)).w(px(1.)).bg(rgb(BORDER)).mx_1())
             .child(
                 div()
@@ -588,7 +592,17 @@ impl Studio {
 }
 
 impl Render for Studio {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(d) = &self.desk {
+            return column()
+                .id("notebook")
+                .track_focus(&self.focus)
+                .size_full()
+                .bg(rgb(WHITE))
+                .text_color(rgb(INK))
+                .text_size(px(14.))
+                .child(self.desk_view(d, w, cx));
+        }
         let status = if self.dirty {
             "저장 실패 · 내보내기로 대사를 보관하세요"
         } else if !self.message.is_empty() {

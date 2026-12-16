@@ -46,6 +46,26 @@ jobs:
           cargo test --locked --release
       - name: Build and verify Apple Silicon DMG
         run: sh scripts/dmg.sh
+      - name: Keep consecutive minor releases in order
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IFS=. read -r major minor patch <<< "$RELEASE_TAG"
+          if (( patch == 0 && minor > 0 )); then
+            previous="$major.$((minor - 1)).0"
+            if git show-ref --verify --quiet "refs/tags/$previous"; then
+              for attempt in {1..90}; do
+                if gh release view "$previous" -R "$GITHUB_REPOSITORY" --json isDraft,assets \
+                    --jq 'select(.isDraft == false) | .assets[].name' | grep -q '[.]dmg$'; then
+                  exit 0
+                fi
+                sleep 20
+              done
+              echo "Previous DMG is unavailable ($previous)" >&2
+              exit 1
+            fi
+          fi
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

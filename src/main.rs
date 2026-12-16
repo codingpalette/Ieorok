@@ -3,9 +3,11 @@ mod assistant;
 mod automation;
 mod bots;
 mod codex;
+mod desk;
 mod draft;
 mod library;
 mod mcp;
+mod notes;
 mod player;
 mod profiles;
 mod references;
@@ -34,6 +36,7 @@ struct Editing {
 }
 
 struct Studio {
+    desk: Option<desk::Desk>,
     focus: FocusHandle,
     movie: Option<PathBuf>,
     player: Option<Rc<Player>>,
@@ -64,6 +67,7 @@ impl Studio {
         let focus = cx.focus_handle();
         window.focus(&focus);
         let mut studio = Self {
+            desk: None,
             focus,
             movie: None,
             player: None,
@@ -104,6 +108,8 @@ impl Studio {
             });
         if let Some(path) = path {
             studio.open(path, window, cx);
+        } else {
+            studio.notebook(window, cx);
         }
         cx.spawn(async move |this, cx| {
             loop {
@@ -202,6 +208,7 @@ impl Studio {
         cues.retain(|cue| !cue.text.trim().is_empty());
         self.close_assistant(window, cx);
         self.sharing = None;
+        self.desk = None;
         self.player = Some(Rc::new(player));
         self.position = 0;
         self.playing = false;
@@ -320,6 +327,10 @@ impl Studio {
     }
 
     fn sync_input(&mut self, cx: &mut Context<Self>) {
+        if self.desk.is_some() {
+            self.sync_note(cx);
+            return;
+        }
         if let Some(edit) = &self.edit {
             let text = edit.input.read(cx).value();
             if self.cues[edit.index].text != text.as_str() {
@@ -483,6 +494,20 @@ impl Studio {
     fn shortcut(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         let cmd = key.modifiers.platform;
+        if self.desk.is_some() {
+            match key.key.as_str() {
+                "n" if cmd => self.new_note(window, cx),
+                "o" if cmd => self.choose(false, window, cx),
+                "s" if cmd => {
+                    self.sync_note(cx);
+                }
+                "e" if cmd => self.export_note(cx),
+                _ => return,
+            }
+            cx.stop_propagation();
+            window.prevent_default();
+            return;
+        }
         let plain = !key.modifiers.modified() && self.edit.is_none();
         match key.key.as_str() {
             "escape" if self.assistant.as_ref().is_some_and(|p| p.job.is_some()) => {
@@ -496,6 +521,7 @@ impl Studio {
             {
                 self.ai_page(automation::Page::Scene, window, cx)
             }
+            "n" if cmd => self.new_note(window, cx),
             "j" if cmd && self.duration > 0 => self.toggle_assistant(window, cx),
             "escape" if self.assistant.is_some() => {
                 use assistant::Picker;
