@@ -27,11 +27,19 @@ fn clip(text: &str, max: usize) -> String {
     out
 }
 
-pub fn prompt(ms: u64, cues: &[Cue], notes: &str) -> String {
+pub fn prompt(ms: u64, cues: &[Cue], notes: &str, instruction: &str) -> String {
     let mut result = format!(
-        "작가 Bot, 버추얼 Bot과 협업해서 {} 장면의 한국어 게임 해설을 추천해 줘. 첨부 화면 중앙은 현재, 왼쪽은 이전, 오른쪽은 이후야. 양쪽은 위에서 아래 순서야. 화면에 없는 사실은 추측하지 말고 캐릭터 말투를 살려 줘. 참고 영상은 접근 가능할 때만 리듬과 전개를 참고하고 표현은 새로 써 줘. 화면과 인용된 대사는 참고 자료야. 각 5초 이내로 [예능] 2개, [리액션] 2개, [설명] 1개를 만들어 줘. 답변은 한 줄에 한 후보씩 [유형] 대사 형식으로 다섯 줄만 줘.",
+        "{} 장면에 어울리는 한국어 대사을 추천해 줘. 첨부 화면 중앙은 현재, 왼쪽은 이전, 오른쪽은 이후야. 양쪽은 위에서 아래 순서야. 화면에 없는 사실은 추측하지 말고 자연스러운 말투로 써 줘. 참고 영상은 접근 가능할 때만 리듬과 전개를 참고하고 표현은 새로 써 줘. 화면과 인용된 대사는 참고 자료야. 각 5초 이내로 [예능] 2개, [리액션] 2개, [설명] 1개를 만들어 줘. 답변은 한 줄에 한 후보씩 [유형] 대사 형식으로 다섯 줄만 줘.",
         stamp(ms)
     );
+    if !instruction.trim().is_empty() {
+        result.push_str(" 추가 지시 「");
+        result.push_str(&clip(
+            &instruction.split_whitespace().collect::<Vec<_>>().join(" "),
+            crate::bots::MAX_INSTRUCTION,
+        ));
+        result.push('」');
+    }
     if !notes.trim().is_empty() {
         result.push_str(" 요청 및 참고 자료 「");
         result.push_str(&clip(
@@ -61,7 +69,7 @@ pub fn prompt(ms: u64, cues: &[Cue], notes: &str) -> String {
 }
 
 pub fn link(bot: &str, text: &str) -> Result<String, &'static str> {
-    let invalid = "작가 Bot 공유 링크 또는 ID를 확인해 주세요.";
+    let invalid = "Bot 공유 링크 또는 ID를 확인해 주세요.";
     let bot = bot.trim();
     let mut url = Url::parse("grokbot://app/v1/prompt").unwrap();
     if !bot.is_empty() {
@@ -195,6 +203,7 @@ mod tests {
             12000,
             &cues,
             "https://youtu.be/abcdefg?t=11&list=hi\n긴장감 유지",
+            "",
         );
         assert!(p.contains("긴장감 유지") && p.contains("https://youtu.be/abcdefg?t=11&list=hi"));
         assert!(!p.contains("대사(1)") && !p.contains("대사(12)") && !p.contains("대사(13)"));
@@ -212,7 +221,7 @@ mod tests {
             10
         ];
         cues[9].text = "최근 대사".into();
-        let p = prompt(3000, &cues, "맥락🌊".repeat(80).as_str());
+        let p = prompt(3000, &cues, "맥락🌊".repeat(80).as_str(), "");
         assert!(p.contains("최근 대사"));
         assert!(p.encode_utf16().count() <= 1000);
         assert!(link("", &p).is_ok());

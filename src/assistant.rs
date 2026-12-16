@@ -1,26 +1,41 @@
 use super::*;
+use crate::bots::{Book, Change, Profile};
 use std::sync::Arc;
 
 unsafe extern "C" {
     fn grok_bot_available() -> bool;
 }
 
+pub enum Picker {
+    Closed,
+    List,
+    Form {
+        index: Option<usize>,
+        name: Entity<InputState>,
+        target: Entity<InputState>,
+        instruction: Entity<InputState>,
+        confirming: bool,
+    },
+}
+
 pub struct Panel {
     pub ms: u64,
     pub image: Option<Arc<Image>>,
     pub loading: bool,
-    pub bot: Entity<InputState>,
+    pub bots: Book,
+    pub picker: Picker,
     pub notes: Entity<InputState>,
     pub preview: bool,
     pub responses: Vec<String>,
     pub status: String,
-    _watchers: Vec<Subscription>,
+    _watcher: Subscription,
     _capture: Task<()>,
 }
 
 impl Panel {
     pub fn request(&self, cues: &[Cue], cx: &App) -> String {
-        writer::prompt(self.ms, cues, self.notes.read(cx).value().as_ref())
+        self.bots
+            .request(self.ms, cues, self.notes.read(cx).value().as_ref())
     }
 }
 
@@ -51,6 +66,11 @@ impl Studio {
         if self.duration == 0 {
             return;
         }
+        let Ok(bots) = Book::load(&folder()) else {
+            self.message = "Bot 설정을 읽지 못했어요. bots.json 파일을 확인하세요.".into();
+            cx.notify();
+            return;
+        };
         self.pause();
         if !self.finish(w, cx) {
             return;
@@ -59,12 +79,6 @@ impl Studio {
         let ms = self.position;
         let times = writer::times(ms, self.duration);
         let notes_path = script_path(&movie).with_extension("writer.txt");
-        let bot_path = folder().join("writer-bot.txt");
-        let bot = cx.new(|cx| {
-            InputState::new(w, cx)
-                .placeholder("공유 링크 또는 ID  ·  비우면 기본 Bot")
-                .default_value(fs::read_to_string(&bot_path).unwrap_or_default())
-        });
         let notes = cx.new(|cx| {
             InputState::new(w, cx)
                 .multi_line(true)
@@ -72,21 +86,18 @@ impl Studio {
                 .placeholder("유튜브 링크나 말투, 장면 설명을 적어 주세요")
                 .default_value(fs::read_to_string(&notes_path).unwrap_or_default())
         });
-        let mut watchers = Vec::new();
-        for (input, path) in [(&bot, bot_path), (&notes, notes_path)] {
-            watchers.push(cx.subscribe(input, move |s, field, ev: &InputEvent, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    let value = field.read(cx).value();
-                    if write_atomic(&path, value.as_bytes()).is_err() {
-                        s.message = "요청 설정을 저장하지 못했어요.".into();
-                    }
-                    if let Some(panel) = s.assistant.as_mut() {
-                        panel.status.clear();
-                    }
-                    cx.notify();
+        let watcher = cx.subscribe(&notes, move |s, field, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::Change) {
+                let value = field.read(cx).value();
+                if write_atomic(&notes_path, value.as_bytes()).is_err() {
+                    s.message = "요청 설정을 저장하지 못했어요.".into();
                 }
-            }));
-        }
+                if let Some(panel) = s.assistant.as_mut() {
+                    panel.status.clear();
+                }
+                cx.notify();
+            }
+        });
         // Dropping the panel cancels this task. A slow capture can't populate a new scene.
         let task = cx.spawn(async move |this, cx| {
             let result = cx
@@ -108,16 +119,106 @@ impl Studio {
             ms,
             image: None,
             loading: true,
-            bot,
+            bots,
+            picker: Picker::Closed,
             notes,
             preview: false,
             responses: vec![],
             status: String::new(),
-            _watchers: watchers,
+            _watcher: watcher,
             _capture: task,
         });
         self.message = "이전 대사 최대 10개 포함  ·  설정은 이 Mac에 저장".into();
         cx.notify();
+    }
+
+    pub fn show_picker(&mut self, picker: Picker, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.assistant else { return };
+        p.picker = picker;
+        p.status.clear();
+        w.focus(&self.focus);
+        cx.notify();
+    }
+
+    pub fn edit_bot(&mut self, index: Option<usize>, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = &self.assistant else { return };
+        let profile = index
+            .and_then(|i| p.bots.entries.get(i))
+            .cloned()
+            .unwrap_or_default();
+        let name = cx.new(|cx| {
+            InputState::new(w, cx)
+                .placeholder("목록에 표시할 이름")
+                .default_value(profile.name)
+        });
+        let target = cx.new(|cx| {
+            InputState::new(w, cx)
+                .placeholder("Bot 공유 링크 또는 ID")
+                .default_value(profile.target)
+        });
+        let instruction = cx.new(|cx| {
+            InputState::new(w, cx)
+                .multi_line(true)
+                .rows(3)
+                .placeholder("역할, 말투나 다른 Bot과의 협업 방식을 적어 주세요")
+                .default_value(profile.instruction)
+        });
+        let focus = name.focus_handle(cx);
+        self.show_picker(
+            Picker::Form {
+                index,
+                name,
+                target,
+                instruction,
+                confirming: false,
+            },
+            w,
+            cx,
+        );
+        w.focus(&focus);
+    }
+
+    pub fn save_bot(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel {
+            picker:
+                Picker::Form {
+                    index,
+                    name,
+                    target,
+                    instruction,
+                    ..
+                },
+            ..
+        }) = &self.assistant
+        else {
+            return;
+        };
+        let profile = Profile {
+            name: name.read(cx).value().to_string(),
+            target: target.read(cx).value().to_string(),
+            instruction: instruction.read(cx).value().to_string(),
+        };
+        self.change_bot(Change::Save(*index, profile), w, cx);
+    }
+
+    pub fn change_bot(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.assistant else { return };
+        let removing = matches!(change, Change::Remove(_));
+        match p.bots.apply(&folder(), change) {
+            Ok(()) => self.show_picker(
+                if removing {
+                    Picker::List
+                } else {
+                    Picker::Closed
+                },
+                w,
+                cx,
+            ),
+            Err(e) => {
+                p.status = e.into();
+                cx.notify();
+            }
+        }
     }
 
     pub fn copy_scene(&mut self, open: bool, cx: &mut Context<Self>) {
@@ -128,7 +229,7 @@ impl Studio {
             let target = if notes.encode_utf16().count() > 360 {
                 Err("참고 자료를 360자 이내로 줄여 주세요.")
             } else {
-                writer::link(&p.bot.read(cx).value(), &p.request(&self.cues, cx))
+                p.bots.url(&p.request(&self.cues, cx))
             };
             match target {
                 Ok(_) if !unsafe { grok_bot_available() } => {
@@ -138,7 +239,7 @@ impl Studio {
                 Ok(url) => {
                     cx.write_to_clipboard(ClipboardItem::new_image(img));
                     cx.open_url(&url);
-                    p.status = "장면을 복사했어요. 작가 Bot에 ⌘ V로 붙여넣어 주세요.".into();
+                    p.status = "장면을 복사했어요. 선택한 Bot에 ⌘ V로 붙여넣어 주세요.".into();
                 }
                 Err(e) => p.status = e.into(),
             }

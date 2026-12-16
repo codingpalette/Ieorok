@@ -1,4 +1,5 @@
 mod assistant;
+mod bots;
 mod player;
 mod script;
 mod ui;
@@ -429,7 +430,14 @@ impl Studio {
         let plain = !key.modifiers.modified() && self.edit.is_none();
         match key.key.as_str() {
             "j" if cmd && self.duration > 0 => self.toggle_assistant(window, cx),
-            "escape" if self.assistant.is_some() => self.close_assistant(window, cx),
+            "escape" if self.assistant.is_some() => {
+                use assistant::Picker;
+                match self.assistant.as_ref().map(|p| &p.picker) {
+                    Some(Picker::Form { .. }) => self.show_picker(Picker::List, window, cx),
+                    Some(Picker::List) => self.show_picker(Picker::Closed, window, cx),
+                    _ => self.close_assistant(window, cx),
+                }
+            }
             "o" if cmd => self.choose(false, window, cx),
             "e" if cmd => self.export(cx),
             "k" if cmd => self.toggle(cx),

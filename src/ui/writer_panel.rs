@@ -1,5 +1,6 @@
 use super::*;
-use crate::assistant::Panel;
+use crate::assistant::{Panel, Picker};
+use crate::bots::{Change, DEFAULT_BOT};
 
 fn hint(label: impl Into<SharedString>) -> Div {
     div()
@@ -14,6 +15,9 @@ fn section(title: &'static str) -> Div {
 
 impl Studio {
     pub(super) fn writer_panel(&self, p: &Panel, cx: &mut Context<Self>) -> Div {
+        if !matches!(p.picker, Picker::Closed) {
+            return self.bot_picker(p, cx);
+        }
         let header = row()
             .h(px(58.))
             .flex_shrink_0()
@@ -153,7 +157,13 @@ impl Studio {
                         row()
                             .justify_between()
                             .flex_shrink_0()
-                            .child(section("작가 Bot에 보낼 요청문"))
+                            .child(
+                                bold()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(format!("보낼 대상  ·  {}", p.bots.label())),
+                            )
                             .child(hint(format!("{} / 1,000", prompt.encode_utf16().count()))),
                     )
                     .child(
@@ -176,9 +186,36 @@ impl Studio {
                 let bot = column()
                     .flex_shrink_0()
                     .gap_1()
-                    .child(section("작가 Bot"))
-                    .child(Input::new(&p.bot).w_full())
-                    .child(hint("그록봇에서 작가 이름 → 공유 → 링크 복사"));
+                    .child(section("요청할 Bot"))
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(
+                                button("choose-bot", "", false)
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .child(p.bots.label().to_owned()),
+                                    )
+                                    .child(icon(IconName::ChevronDown))
+                                    .on_click(cx.listener(|s, _, w, cx| {
+                                        s.show_picker(Picker::List, w, cx)
+                                    })),
+                            )
+                            .child(
+                                button("new-bot", "＋ 추가", false)
+                                    .on_click(cx.listener(|s, _, w, cx| s.edit_bot(None, w, cx))),
+                            ),
+                    )
+                    .child(hint(if p.bots.entries.is_empty() {
+                        "공유 링크로 원하는 Bot을 추가하세요."
+                    } else {
+                        "목록에서 다른 Bot을 선택하거나 수정할 수 있어요."
+                    }));
                 let notes = column()
                     .flex_shrink_0()
                     .gap_1()
@@ -245,5 +282,176 @@ impl Studio {
             .child(header)
             .child(view)
             .child(footer)
+    }
+}
+
+impl Studio {
+    fn bot_picker(&self, p: &Panel, cx: &mut Context<Self>) -> Div {
+        let mut body = column()
+            .id("bot-settings")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap_3()
+            .p_5();
+        let mut footer = row()
+            .gap_2()
+            .justify_end()
+            .flex_shrink_0()
+            .p_4()
+            .border_t_1()
+            .border_color(rgb(BORDER));
+        let title;
+        match &p.picker {
+            Picker::Closed => unreachable!(),
+            Picker::List => {
+                title = "Bot 선택";
+                let items = std::iter::once((None, DEFAULT_BOT)).chain(
+                    p.bots
+                        .entries
+                        .iter()
+                        .enumerate()
+                        .map(|(i, b)| (Some(i), b.name.as_str())),
+                );
+                body =
+                    body.child(hint("이 Mac에서 마지막으로 선택한 Bot을 기억해요."))
+                        .children(items.enumerate().map(|(key, (index, name))| {
+                            let active = p.bots.selected == index;
+                            let pick = row()
+                                .id(("select-bot", key))
+                                .flex_1()
+                                .min_w_0()
+                                .p_3()
+                                .gap_2()
+                                .rounded_lg()
+                                .cursor_pointer()
+                                .hover(|d| d.bg(rgb(PALE)))
+                                .when(active, |d| d.bg(rgb(PALE)).text_color(rgb(BLUE)))
+                                .child(bold().flex_1().min_w_0().truncate().child(name.to_owned()))
+                                .when(active, |d| d.child("✓"))
+                                .on_click(cx.listener(move |s, _, w, cx| {
+                                    s.change_bot(Change::Select(index), w, cx)
+                                }));
+                            row()
+                                .flex_shrink_0()
+                                .gap_2()
+                                .child(pick)
+                                .when(index.is_some(), |d| {
+                                    d.child(
+                                        div()
+                                            .id(("edit-bot", key))
+                                            .p_2()
+                                            .cursor_pointer()
+                                            .text_size(px(13.))
+                                            .text_color(rgb(BLUE))
+                                            .rounded_md()
+                                            .hover(|d| d.bg(rgb(PALE)))
+                                            .child("수정")
+                                            .on_click(cx.listener(move |s, _, w, cx| {
+                                                s.edit_bot(index, w, cx)
+                                            })),
+                                    )
+                                })
+                        }));
+                footer =
+                    footer
+                        .child(button("list-back", "돌아가기", false).on_click(
+                            cx.listener(|s, _, w, cx| s.show_picker(Picker::Closed, w, cx)),
+                        ))
+                        .child(
+                            button("list-new", "＋ Bot 추가", true)
+                                .on_click(cx.listener(|s, _, w, cx| s.edit_bot(None, w, cx))),
+                        );
+            }
+            Picker::Form {
+                index,
+                name,
+                target,
+                instruction,
+                confirming,
+            } => {
+                title = if index.is_some() {
+                    "Bot 수정"
+                } else {
+                    "Bot 추가"
+                };
+                body = body
+                    .child(section("표시 이름"))
+                    .child(Input::new(name).w_full())
+                    .child(section("공유 링크 또는 Bot ID"))
+                    .child(Input::new(target).w_full())
+                    .child(hint("그록봇에서 원하는 Bot 이름 → 공유 → 링크 복사"))
+                    .child(section("이 Bot에만 보낼 추가 지시 · 선택"))
+                    .child(Input::new(instruction).w_full().h(px(88.)))
+                    .child(hint(
+                        "120자 이내로 적으세요. 비워 두면 공통 요청문만 사용해요.",
+                    ));
+                if let Some(i) = *index {
+                    if *confirming {
+                        return column().w(relative(0.405)).h_full().min_w(px(375.)).bg(rgb(WHITE)).justify_center().p_5().gap_4()
+                            .child(bold().child("이 Bot을 목록에서 삭제할까요?"))
+                            .child(hint("이어록에 저장한 연결 정보와 추가 지시가 삭제돼요. 그록봇 계정의 Bot은 유지돼요."))
+                            .child(row().gap_2().justify_end()
+                                .child(button("stop-removal","취소",false).on_click(cx.listener(|s,_,_,cx|s.confirm_bot_removal(false,cx))))
+                                .child(button("remove-now","목록에서 삭제",false).text_color(rgb(0xb93d3d))
+                                    .on_click(cx.listener(move|s,_,w,cx|s.change_bot(Change::Remove(i),w,cx)))))
+                            .child(hint(p.status.clone()));
+                    }
+                    footer = footer
+                        .child(
+                            button("remove-bot", "삭제", false)
+                                .text_color(rgb(0xb93d3d))
+                                .on_click(
+                                    cx.listener(|s, _, _, cx| s.confirm_bot_removal(true, cx)),
+                                ),
+                        )
+                        .child(div().flex_1());
+                }
+                footer =
+                    footer
+                        .child(button("cancel-bot", "취소", false).on_click(
+                            cx.listener(|s, _, w, cx| s.show_picker(Picker::List, w, cx)),
+                        ))
+                        .child(
+                            button("save-bot", "저장 후 선택", true)
+                                .on_click(cx.listener(|s, _, w, cx| s.save_bot(w, cx))),
+                        );
+            }
+        }
+        column()
+            .w(relative(0.405))
+            .min_w(px(375.))
+            .h_full()
+            .bg(rgb(WHITE))
+            .child(
+                row()
+                    .h(px(58.))
+                    .px_5()
+                    .flex_shrink_0()
+                    .border_b_1()
+                    .border_color(rgb(BORDER))
+                    .child(bold().text_size(px(17.)).child(title)),
+            )
+            .child(body)
+            .when(!p.status.is_empty(), |d| {
+                d.child(
+                    hint(p.status.clone())
+                        .px_5()
+                        .pb_3()
+                        .text_color(rgb(0xb93d3d)),
+                )
+            })
+            .child(footer)
+    }
+
+    fn confirm_bot_removal(&mut self, confirm: bool, cx: &mut Context<Self>) {
+        if let Some(Panel {
+            picker: Picker::Form { confirming, .. },
+            ..
+        }) = &mut self.assistant
+        {
+            *confirming = confirm;
+            cx.notify();
+        }
     }
 }
