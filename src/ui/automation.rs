@@ -58,11 +58,84 @@ impl Studio {
         let title;
         match &p.page {
             Page::Scene => return None,
+            Page::Mcp => {
+                title = "MCP 연결";
+                let active = self.sharing.is_some();
+                let command = std::env::current_exe()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .replace('\'', r"'\''");
+                let title_line = if active {
+                    "이 영상 공유 중"
+                } else {
+                    "공유 꺼짐"
+                };
+                let detail = self
+                    .sharing
+                    .as_ref()
+                    .map_or("현재 영상만 공유할 수 있어요.", |s| {
+                        s.last.unwrap_or("Codex의 첫 요청을 기다리고 있어요.")
+                    });
+                let card = column()
+                    .flex_shrink_0()
+                    .p_4()
+                    .gap_1()
+                    .rounded_lg()
+                    .bg(rgb(if active { 0xe5f8f0 } else { PALE }))
+                    .child(
+                        bold()
+                            .text_color(rgb(if active { 0x137454 } else { BLUE }))
+                            .child(title_line),
+                    )
+                    .child(help(detail));
+                body=body.child(card)
+                    .child(help("공유를 켜면 이 Mac의 같은 사용자로 실행한 프로그램이 영상 장면, 대사, 요청 사항과 적용한 참고 자료를 읽고 재생 위치를 옮길 수 있어요."))
+                    .child(help("추천과 초안은 검토 후 선택한 문장만 추가돼요. 영상을 바꾸거나 상단의 ‘MCP 공유 중’을 누르면 공유가 끝나요."))
+                    .child(bold().child("Codex에서 사용하기"));
+                if active {
+                    body=body.child(help("원하는 장면에서 요청문을 복사한 뒤 Codex 대화에 붙여넣으세요. 캡처 이미지와 답변은 MCP로 전달돼요."))
+                        .child(button("copy-scene-request","현재 장면 요청문 복사",true).flex_shrink_0()
+                            .on_click(cx.listener(|s,_,_,cx|{
+                                let ms=s.position.min(s.duration.saturating_sub(1));
+                                let prompt=format!("이어록 MCP의 get_video_info와 get_scene_context(ms={ms})로 이미지를 직접 확인해 줘. 화면과 이전 대사, 요청 사항, 참고 말투를 바탕으로 5초 안에 말할 한국어 대사 5개를 만들어 같은 scene_id로 submit_suggestions를 호출해 줘. 이미지를 못 받았다면 추측하지 말고 알려 줘.");
+                                cx.write_to_clipboard(ClipboardItem::new_string(prompt));
+                                if let Some(p)=&mut s.assistant{p.status=format!("{} 장면 요청문을 복사했어요.",stamp(ms));}
+                                cx.notify();
+                            })));
+                }
+                let copy = button("copy-command", "Codex 등록 명령 복사", false)
+                    .flex_shrink_0()
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(format!(
+                            "codex mcp add ieorok -- '{command}' --mcp"
+                        )));
+                        if let Some(p) = &mut s.assistant {
+                            p.status = "터미널에 붙여넣을 등록 명령을 복사했어요.".into();
+                        }
+                        cx.notify();
+                    }));
+                body=body.child(help("이 Mac에 처음 연결할 때만 터미널에서 등록 명령을 실행하고 Codex 새 대화를 여세요."))
+                    .child(copy);
+                footer = footer.child(
+                    button(
+                        "toggle-mcp",
+                        if active {
+                            "공유 종료"
+                        } else {
+                            "이 영상 공유 시작"
+                        },
+                        !active,
+                    )
+                    .flex_1()
+                    .h(px(42.))
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_share(w, cx))),
+                );
+            }
             Page::Draft(d) => {
                 title = "전체 영상 초안";
                 let count = d.plan(self.duration, &self.cues).len();
                 let selected = d.rows.iter().filter(|c| d.selected(c.ms)).count();
-                body=body.child(bold().child(format!("{}  ·  {}  ·  참고 {}개",stamp(self.duration),self.engine_name(p),p.refs.iter().filter(|r|r.enabled).count())))
+                body=body.child(bold().child(format!("{}  ·  초안 {}개  ·  참고 {}개",stamp(self.duration),d.rows.len(),p.refs.iter().filter(|r|r.enabled).count())))
                   .child(help("구간마다 전후 5초의 화면 5컷으로 한 문장을 만들어요. 기존 대사나 초안이 있는 구간은 건너뛰어요."));
                 if d.rows.is_empty() {
                     body = body.child(row().gap_2().flex_shrink_0().children(
@@ -104,7 +177,11 @@ impl Studio {
                         button("run-draft", "", true)
                             .flex_shrink_0()
                             .h(px(40.))
-                            .child(format!("{}초 간격  ·  {count}개 {start}", d.step))
+                            .child(format!(
+                                "{}  ·  {}초 간격  ·  {count}개 {start}",
+                                self.engine_name(p),
+                                d.step
+                            ))
                             .on_click(cx.listener(|s, _, _, cx| s.run_draft(cx))),
                     );
                 } else if d.rows.is_empty() {

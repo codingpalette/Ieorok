@@ -3,6 +3,7 @@ mod assistant;
 mod automation;
 mod bots;
 mod draft;
+mod mcp;
 mod player;
 mod references;
 mod script;
@@ -43,6 +44,7 @@ struct Studio {
     dirty: bool,
     undo_delete: Option<Cue>,
     assistant: Option<assistant::Panel>,
+    sharing: Option<mcp::Sharing>,
     hooks: std::collections::HashMap<(String, String), ai::Hook>,
 }
 
@@ -67,6 +69,7 @@ impl Studio {
             dirty: false,
             undo_delete: None,
             assistant: None,
+            sharing: None,
             hooks: Default::default(),
         };
         let path = std::env::args_os()
@@ -104,6 +107,7 @@ impl Studio {
         let Some(player) = &self.player else { return };
         let duration = player.duration();
         if duration < 0 {
+            self.sharing = None;
             self.player = None;
             self.duration = 0;
             self.playing = false;
@@ -152,6 +156,7 @@ impl Studio {
         };
         cues.retain(|cue| !cue.text.trim().is_empty());
         self.close_assistant(window, cx);
+        self.sharing = None;
         self.player = Some(Rc::new(player));
         self.position = 0;
         self.playing = false;
@@ -482,6 +487,13 @@ impl Studio {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
+        if let Err(e) = mcp::serve() {
+            eprintln!("Ieorok MCP: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     Application::new()
         .with_assets(gpui_component_assets::Assets)
         .run(|cx| {

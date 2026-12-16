@@ -1,9 +1,16 @@
 [package]
 name = "ieorok"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 
 [dependencies]
+async-io = "2"
+futures-lite = "2"
+base64 = "0.22"
+rmcp = { version = "3.15", default-features = false, features = ["server", "transport-io", "macros"] }
+schemars = "1"
+tokio = { version = "1", features = ["rt", "io-std", "time"] }
+uuid = { version = "1", features = ["v4"] }
 gpui = { version = "=0.2.2", features = ["runtime_shaders"] }
 gpui-component = "=0.5.1"
 gpui-component-assets = "=0.5.1"

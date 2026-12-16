@@ -112,6 +112,27 @@ impl Studio {
             .when(self.duration > 0, |d| {
                 d.child(
                     button(
+                        "mcp-status",
+                        if self.sharing.is_some() {
+                            "MCP 공유 중"
+                        } else {
+                            "MCP 연결"
+                        },
+                        false,
+                    )
+                    .when(self.sharing.is_some(), |d| {
+                        d.text_color(rgb(0x137454)).bg(rgb(0xe5f8f0))
+                    })
+                    .on_click(cx.listener(|s, _, w, cx| {
+                        if s.sharing.is_some() {
+                            s.toggle_share(w, cx)
+                        } else {
+                            s.mcp_settings(w, cx)
+                        }
+                    })),
+                )
+                .child(
+                    button(
                         "writer",
                         if self.assistant.is_some() {
                             "대사 목록"

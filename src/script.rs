@@ -7,7 +7,7 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 pub struct Cue {
     pub ms: u64,
     pub text: String,

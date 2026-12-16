@@ -28,7 +28,11 @@ impl Studio {
             .border_color(rgb(BORDER))
             .px_5()
             .gap_2()
-            .child(bold().text_size(px(17.)).child("AI 대사 추천"))
+            .child(bold().text_size(px(17.)).child(if p.mcp_reply {
+                "MCP 대사 추천"
+            } else {
+                "AI 대사 추천"
+            }))
             .child(
                 time(p.ms)
                     .text_color(rgb(BLUE))
@@ -38,11 +42,13 @@ impl Studio {
                     .rounded_md(),
             )
             .child(div().flex_1())
-            .child(
-                button("engine-settings", self.engine_name(p), false)
-                    .child(icon(IconName::ChevronDown))
-                    .on_click(cx.listener(|s, _, w, cx| s.setup_engine(w, cx))),
-            )
+            .when(!p.mcp_reply, |d| {
+                d.child(
+                    button("engine-settings", self.engine_name(p), false)
+                        .child(icon(IconName::ChevronDown))
+                        .on_click(cx.listener(|s, _, w, cx| s.setup_engine(w, cx))),
+                )
+            })
             .child(
                 button("writer-close", "닫기", false)
                     .on_click(cx.listener(|s, _, w, cx| s.close_assistant(w, cx))),
@@ -60,8 +66,26 @@ impl Studio {
             .overflow_y_scroll()
             .p_4()
             .gap_2();
+        let preview = row()
+            .flex_shrink_0()
+            .w_full()
+            .h(px(100.))
+            .bg(rgb(0x151b2c))
+            .rounded_lg()
+            .overflow_hidden()
+            .justify_center();
+        let preview = if let Some(image) = &p.image {
+            preview.child(img(image.clone()).size_full())
+        } else {
+            preview.text_color(rgb(WHITE)).child(if p.loading {
+                "영상에서 장면을 가져오는 중…"
+            } else {
+                "장면을 가져오지 못했어요. 다시 캡처해 주세요."
+            })
+        };
         if !p.responses.is_empty() {
             view = view
+                .when(p.mcp_reply, |d| d.child(preview))
                 .child(section("대사를 선택하면 편집창에 추가돼요"))
                 .child(hint("원래 적어 둔 대사는 그대로 유지됩니다."))
                 .children(p.responses.iter().enumerate().map(|(i, text)| {
@@ -92,29 +116,13 @@ impl Studio {
                         .on_click(cx.listener(|s, _, _, cx| {
                             if let Some(p) = &mut s.assistant {
                                 p.responses.clear();
+                                p.mcp_reply = false;
                                 p.status.clear();
                             }
                             cx.notify();
                         })),
                 );
         } else {
-            let preview = row()
-                .flex_shrink_0()
-                .w_full()
-                .h(px(100.))
-                .bg(rgb(0x151b2c))
-                .rounded_lg()
-                .overflow_hidden()
-                .justify_center();
-            let preview = if let Some(image) = &p.image {
-                preview.child(img(image.clone()).size_full())
-            } else {
-                preview.text_color(rgb(WHITE)).child(if p.loading {
-                    "영상에서 장면을 가져오는 중…"
-                } else {
-                    "장면을 가져오지 못했어요. 다시 캡처해 주세요."
-                })
-            };
             let count = p.notes.read(cx).value().encode_utf16().count();
             let copy_actions = row()
                 .flex_shrink_0()
@@ -302,12 +310,14 @@ impl Studio {
                                 .on_click(cx.listener(|s, _, _, cx| s.copy_scene(true, cx))),
                         )
                     })
-                    .child(
-                        button("writer-paste", "답변 붙여넣기", !p.responses.is_empty())
-                            .h(px(42.))
-                            .flex_1()
-                            .on_click(cx.listener(|s, _, _, cx| s.paste_response(cx))),
-                    ),
+                    .when(!p.mcp_reply, |d| {
+                        d.child(
+                            button("writer-paste", "답변 붙여넣기", !p.responses.is_empty())
+                                .h(px(42.))
+                                .flex_1()
+                                .on_click(cx.listener(|s, _, _, cx| s.paste_response(cx))),
+                        )
+                    }),
             );
         column()
             .w(relative(0.405))

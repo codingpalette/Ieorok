@@ -9,6 +9,7 @@ use std::sync::{
 };
 
 pub enum Page {
+    Mcp,
     Scene,
     Draft(crate::draft::Draft),
     References {

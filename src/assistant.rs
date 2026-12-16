@@ -31,6 +31,7 @@ pub struct Panel {
     pub notes: Entity<InputState>,
     pub preview: bool,
     pub responses: Vec<String>,
+    pub mcp_reply: bool,
     pub status: String,
     _watcher: Subscription,
     _capture: Task<()>,
@@ -68,23 +69,31 @@ impl Studio {
     }
 
     pub fn start_assistant(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.start_assistant_at(None, w, cx);
+    }
+    pub fn start_assistant_at(
+        &mut self,
+        at: Option<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(movie) = self.movie.clone() else {
-            return;
+            return false;
         };
         if self.duration == 0 {
-            return;
+            return false;
         }
         let Ok(bots) = Book::load(&folder()) else {
             self.message = "Bot 설정을 읽지 못했어요. bots.json 파일을 확인하세요.".into();
             cx.notify();
-            return;
+            return false;
         };
         self.pause();
         if !self.finish(w, cx) {
-            return;
+            return false;
         }
         self.close_assistant(w, cx);
-        let ms = self.position;
+        let ms = at.unwrap_or(self.position);
         let times = writer::times(ms, self.duration);
         let notes_path = script_path(&movie).with_extension("writer.txt");
         let notes = cx.new(|cx| {
@@ -137,12 +146,14 @@ impl Studio {
             notes,
             preview: false,
             responses: vec![],
+            mcp_reply: false,
             status: String::new(),
             _watcher: watcher,
             _capture: task,
         });
         self.message = "이전 대사 최대 10개 포함  ·  설정은 이 Mac에 저장".into();
         cx.notify();
+        true
     }
 
     pub fn show_picker(&mut self, picker: Picker, w: &mut Window, cx: &mut Context<Self>) {
@@ -307,11 +318,10 @@ impl Studio {
         self.close_assistant(w, cx);
         self.pause();
         self.seek(ms, cx);
-        self.edit_at(None, w, cx);
-        if let Some(edit) = &self.edit {
-            edit.input
-                .update(cx, |input, cx| input.set_value(text, w, cx));
-            self.sync_input(cx);
-        }
+        // AVPlayer can still report the previous position while a seek is pending.
+        let i = self.cues.partition_point(|c| c.ms <= ms);
+        self.cues.insert(i, Cue { ms, text });
+        self.dirty = true;
+        self.edit_at(Some(i), w, cx);
     }
 }
