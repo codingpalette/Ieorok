@@ -259,7 +259,7 @@ impl Studio {
                 if context {
                     let end = self.cues.partition_point(|c| c.ms < ms);
                     let notes =
-                        fs::read_to_string(script_path(&movie).with_extension("writer.txt"))
+                        crate::library::text(&script_path(&movie).with_extension("writer.txt"))
                             .unwrap_or_default();
                     data["previous"] = json!(&self.cues[end.saturating_sub(10)..end]);
                     data["notes"] = json!(writer::clip(&notes, 360));

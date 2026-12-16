@@ -101,12 +101,12 @@ impl Studio {
                 .multi_line(true)
                 .rows(2)
                 .placeholder("유튜브 링크나 말투, 장면 설명을 적어 주세요")
-                .default_value(fs::read_to_string(&notes_path).unwrap_or_default())
+                .default_value(library::text(&notes_path).unwrap_or_default())
         });
         let watcher = cx.subscribe(&notes, move |s, field, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::Change) {
                 let value = field.read(cx).value();
-                if write_atomic(&notes_path, value.as_bytes()).is_err() {
+                if library::save(&notes_path, value.as_bytes()).is_err() {
                     s.message = "요청 설정을 저장하지 못했어요.".into();
                 }
                 if let Some(panel) = s.assistant.as_mut() {

@@ -1,6 +1,6 @@
 use crate::{
     ai::{Engine, Mode},
-    script::{folder, write_atomic},
+    script::folder,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -243,7 +243,7 @@ pub fn with_styles(notes: &str, refs: &[Reference]) -> String {
 }
 
 pub fn load(movie: &Path) -> Result<Vec<Reference>> {
-    match fs::read(crate::script::script_path(movie).with_extension("refs.json")) {
+    match crate::library::read(&crate::script::script_path(movie).with_extension("refs.json")) {
         Ok(data) => {
             serde_json::from_slice(&data).map_err(|_| "참고 목록 파일을 확인하세요.".into())
         }
@@ -253,7 +253,7 @@ pub fn load(movie: &Path) -> Result<Vec<Reference>> {
 }
 pub fn save(movie: &Path, refs: &[Reference]) -> Result<()> {
     let bytes = serde_json::to_vec(refs).map_err(|_| "참고 목록 변환 오류")?;
-    write_atomic(
+    crate::library::save(
         &crate::script::script_path(movie).with_extension("refs.json"),
         &bytes,
     )

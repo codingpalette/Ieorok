@@ -511,9 +511,7 @@ impl Studio {
             return;
         }
         let path = script_path(movie);
-        let saved = serde_json::to_vec(&merged)
-            .map_err(io::Error::other)
-            .and_then(|bytes| write_atomic(&path, &bytes));
+        let saved = library::apply(&path, &merged, &left);
         if saved.is_err() {
             p.status = "대사를 저장하지 못해 초안을 유지했어요.".into();
             cx.notify();
@@ -521,13 +519,8 @@ impl Studio {
         }
         self.cues = merged;
         self.dirty = false;
-        let result = left.save(&path.with_extension("draft.json"));
         self.close_assistant(w, cx);
-        self.message = if result.is_err() {
-            format!("{count}개 추가됨 · 초안 정리 실패")
-        } else {
-            format!("초안에서 대사 {count}개 추가됨")
-        };
+        self.message = format!("초안에서 대사 {count}개 추가됨");
         cx.notify();
     }
 

@@ -4,6 +4,7 @@ mod automation;
 mod bots;
 mod codex;
 mod draft;
+mod library;
 mod mcp;
 mod player;
 mod profiles;
@@ -87,6 +88,10 @@ impl Studio {
             hooks: Default::default(),
             engines: Default::default(),
         };
+        if library::open(&folder()).is_err() {
+            studio.message = "SQLite 보관함을 열 수 없어요. 기존 파일을 보존했어요.".into();
+            return studio;
+        }
         let path = std::env::args_os()
             .nth(1)
             .map(PathBuf::from)
@@ -189,6 +194,11 @@ impl Studio {
             cx.notify();
             return;
         };
+        if library::attach(&folder(), &path).is_err() {
+            self.message = "영상 노트를 저장할 수 없어요.".into();
+            cx.notify();
+            return;
+        }
         cues.retain(|cue| !cue.text.trim().is_empty());
         self.close_assistant(window, cx);
         self.sharing = None;
@@ -303,7 +313,7 @@ impl Studio {
         {
             let result = serde_json::to_vec(&self.cues)
                 .map_err(io::Error::other)
-                .and_then(|bytes| write_atomic(&script_path(path), &bytes));
+                .and_then(|bytes| library::save(&script_path(path), &bytes));
             self.dirty = result.is_err();
         }
         !self.dirty

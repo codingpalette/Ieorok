@@ -128,7 +128,7 @@ pub fn script_path(movie: &Path) -> PathBuf {
 }
 
 pub fn load(path: &Path) -> io::Result<Vec<Cue>> {
-    match fs::read(path) {
+    match crate::library::read(path) {
         Ok(data) => {
             let mut cues: Vec<Cue> = serde_json::from_slice(&data)?;
             cues.sort_by_key(|c| c.ms);

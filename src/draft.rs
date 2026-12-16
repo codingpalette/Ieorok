@@ -2,11 +2,11 @@ use crate::{
     ai::Mode,
     player,
     profiles::Team,
-    script::{Cue, folder, stamp, write_atomic},
+    script::{Cue, folder, stamp},
     writer,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, fs, io, path::Path, sync::atomic::AtomicBool};
+use std::{collections::HashSet, io, path::Path, sync::atomic::AtomicBool};
 
 pub const INTERVALS: [u64; 4] = [15, 30, 60, 120];
 #[derive(Clone, Serialize, Deserialize)]
@@ -32,7 +32,7 @@ impl Default for Draft {
 
 impl Draft {
     pub fn load(path: &Path) -> io::Result<Self> {
-        let data = match fs::read(path) {
+        let data = match crate::library::read(path) {
             Ok(data) => data,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(e) => return Err(e),
@@ -46,7 +46,7 @@ impl Draft {
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
-        write_atomic(path, &bytes)
+        crate::library::save(path, &bytes)
             .map_err(|_| "초안을 저장하지 못했어요. 저장 공간과 권한을 확인하세요.".into())
     }
 
@@ -183,7 +183,7 @@ mod tests {
         let d = Draft::load(&path).unwrap();
         assert_eq!(d.plan(65_000, &[cue(31000, "기존")]), [62500]);
         assert!(d.plan(30_000, &[]).is_empty());
-        fs::write(&path, br#"{"step":0,"rows":[]}"#).unwrap();
+        std::fs::write(&path, br#"{"step":0,"rows":[]}"#).unwrap();
         assert!(Draft::load(&path).is_err());
     }
 

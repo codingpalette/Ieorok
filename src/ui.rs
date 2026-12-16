@@ -596,7 +596,7 @@ impl Render for Studio {
         } else if self.player.is_some() && self.duration == 0 {
             "영상 여는 중…"
         } else if self.duration > 0 {
-            "이 Mac에 자동 저장"
+            "SQLite 보관함에 자동 저장"
         } else {
             "영상을 열면 작업을 시작할 수 있어요"
         };
