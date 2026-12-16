@@ -235,6 +235,9 @@ impl Studio {
             }
             let d = self.desk.as_mut().unwrap();
             let writes = action.writes();
+            if writes && d.editor.as_ref().is_some_and(|e| e.ai.is_some()) {
+                return Err("노트 AI 검토 중입니다. 검토를 마친 뒤 다시 시도하세요.".into());
+            }
             let reply = notes::run(&d.db, action, d.writable)?;
             if writes {
                 let active = d.editor.as_ref().is_some_and(|e| e.note.id == reply["id"]);

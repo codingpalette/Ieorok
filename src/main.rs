@@ -3,6 +3,7 @@ mod assistant;
 mod automation;
 mod bots;
 mod codex;
+mod companion;
 mod desk;
 mod draft;
 mod library;
@@ -500,6 +501,7 @@ impl Studio {
         let cmd = key.modifiers.platform;
         if self.desk.is_some() {
             match key.key.as_str() {
+                "j" if cmd => self.toggle_companion(window, cx),
                 "f" if cmd => {
                     if let Some(d) = &self.desk {
                         d.search.update(cx, |v, cx| v.focus(window, cx))

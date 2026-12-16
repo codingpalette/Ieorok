@@ -116,6 +116,9 @@ impl Studio {
                         )
                         .on_click(cx.listener(|s, _, _, cx| {
                             if let Some(d) = &mut s.desk {
+                                if let Some(e) = &mut d.editor {
+                                    e.ai = None;
+                                }
                                 d.sharing_panel = !d.sharing_panel;
                                 cx.notify();
                             }
@@ -185,6 +188,12 @@ impl Studio {
                 .when(!self.setup_report.is_empty(),|v|v.child(label(self.setup_report.clone()))));
         }
         if let Some(e) = &d.editor {
+            if let Some(a) = &e.ai {
+                return row()
+                    .size_full()
+                    .child(sidebar.h_full())
+                    .child(self.companion_view(d, e, a, w, cx));
+            }
             let preview = e.preview || e.note.trashed;
             let folder = d
                 .folders
@@ -199,6 +208,12 @@ impl Studio {
                 .border_b_1()
                 .border_color(rgb(BORDER))
                 .child(label(folder.to_owned()).truncate().flex_1().min_w_0())
+                .when(!e.note.trashed, |bar| {
+                    bar.child(
+                        button("ai-open", "✦ AI", true)
+                            .on_click(cx.listener(|s, _, w, cx| s.toggle_companion(w, cx))),
+                    )
+                })
                 .when(!e.note.trashed, |bar| {
                     bar.child(
                         button("copy-link", "링크 복사", false).on_click(cx.listener(

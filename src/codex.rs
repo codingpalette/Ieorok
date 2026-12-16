@@ -69,7 +69,7 @@ fn invoke(
     stop: &AtomicBool,
 ) -> Result<Vec<String>, String> {
     let count = if matches!(mode, Mode::Scene) { 5 } else { 1 };
-    if !image && !matches!(mode, Mode::Style) {
+    if !image && !matches!(mode, Mode::Style | Mode::Note) {
         return Err("장면 이미지가 없어요.".into());
     }
     let io_error = "Codex 작업 파일을 확인하세요.";

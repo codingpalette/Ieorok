@@ -341,12 +341,15 @@ impl Studio {
         self.ai_page(Page::Scene, w, cx);
     }
     pub fn toggle_gateway(&mut self, cx: &mut Context<Self>) {
-        let Some(p) = &mut self.assistant else { return };
-        if self.gateway.take().is_some() {
+        let message = if self.gateway.take().is_some() {
             self.hooks.retain(|_, h| h.remote.is_none());
             self.engines
                 .retain(|_, e| !matches!(e,Engine::Bot(h) if h.remote.is_some()));
-            p.status = "원격 MCP 서버를 종료했어요. 연결 키가 만료됐어요.".into();
+            if let Some(a) = self.session() {
+                a.lead = Provider::Mac;
+                a.reviewer = None;
+            }
+            "원격 MCP 서버를 종료했어요. 연결 키가 만료됐어요.".to_string()
         } else {
             let token = format!(
                 "{}{}",
@@ -356,10 +359,15 @@ impl Studio {
             match crate::remote::Gateway::start(crate::remote::PORT, token) {
                 Ok(gateway) => {
                     self.gateway = Some(gateway);
-                    p.status = "로컬 서버를 시작했어요. HTTPS 연결을 설정하세요.".into();
+                    "로컬 서버를 시작했어요. HTTPS 연결을 설정하세요.".to_string()
                 }
-                Err(e) => p.status = e,
+                Err(msg) => msg,
             }
+        };
+        if let Some(p) = &mut self.assistant {
+            p.status = message
+        } else if let Some(a) = self.session() {
+            a.status = message
         }
         cx.notify();
     }

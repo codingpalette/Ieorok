@@ -2,6 +2,7 @@ use super::*;
 use crate::notes::{Note, Scope, Store};
 
 pub struct Editor {
+    pub ai: Option<crate::companion::Session>,
     pub note: Note,
     pub cues: Vec<Cue>,
     pub title: Entity<InputState>,
@@ -234,6 +235,7 @@ impl Studio {
             vec![]
         };
         d.editor = Some(Editor {
+            ai: None,
             cues,
             note,
             title,
