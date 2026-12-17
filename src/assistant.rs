@@ -50,6 +50,38 @@ impl Panel {
 }
 
 impl Studio {
+    pub fn copy_current_frames(&mut self, cx: &mut Context<Self>) {
+        let Some(movie) = self.movie.clone() else {
+            return;
+        };
+        let times = writer::times(self.position, self.duration);
+        self.message = "장면을 캡처하고 있어요.".into();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let (path, png) = cx
+                .background_executor()
+                .spawn(async move {
+                    let png = player::capture(&movie, times);
+                    (movie, png)
+                })
+                .await;
+            _ = this.update(cx, |s, cx| {
+                if s.movie.as_ref() != Some(&path) {
+                    return;
+                }
+                s.message = if let Some(bytes) = png {
+                    let image = Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
+                    cx.write_to_clipboard(ClipboardItem::new_image(&image));
+                    "장면 5컷을 복사했어요.".into()
+                } else {
+                    "장면 캡처에 실패했어요.".into()
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn close_assistant(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(panel) = self.assistant.take() {
             if let Some(image) = panel.image {

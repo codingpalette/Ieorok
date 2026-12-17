@@ -41,6 +41,11 @@ jobs:
             ~/.cargo/registry
             target/release
           key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Check Media Foundation on the Windows runner
+        run: |
+          if (!(Test-Path "$env:SystemRoot/System32/mfreadwrite.dll")) {
+            Install-WindowsFeature Server-Media-Foundation -ErrorAction Stop
+          }
       - name: Run Windows tests
         run: cargo test --locked --release
       - name: Launch and package Windows app

@@ -436,7 +436,7 @@ impl Studio {
                     }))
                     .child(label(platform::shortcut(
                         "⌘ N   새 노트       ⌘ O   영상 열기",
-                        "Ctrl+N   새 노트     Ctrl+F   검색     Ctrl+/   단축키",
+                        "Ctrl+N   새 노트     Ctrl+O   영상 열기     Ctrl+/   단축키",
                     ))),
             );
         }

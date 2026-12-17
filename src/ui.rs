@@ -114,6 +114,12 @@ impl Studio {
                     .text_color(rgb(MUTED))
                     .child(movie.unwrap_or_else(|| "롱폼 대사 편집기".into())),
             )
+            .when(self.duration > 0 && !platform::AI, |d| {
+                d.child(
+                    button("copy-scene", "장면 5컷 복사", false)
+                        .on_click(cx.listener(|s, _, _, cx| s.copy_current_frames(cx))),
+                )
+            })
             .when(self.duration > 0 && platform::AI, |d| {
                 d.child(
                     button(
@@ -375,12 +381,12 @@ impl Studio {
                         .text_color(rgb(WHITE))
                         .child("영상을 여기에 놓으세요"),
                 )
-                .child(
-                    div()
-                        .text_color(rgb(0xb3bdd1))
-                        .text_size(px(14.))
-                        .child("MP4, MOV 등 Mac에서 재생 가능한 영상"),
-                )
+                .child(div().text_color(rgb(0xb3bdd1)).text_size(px(14.)).child(
+                    platform::shortcut(
+                        "MP4, MOV 등 Mac에서 재생 가능한 영상",
+                        "H.264 / AAC 형식의 MP4 권장",
+                    ),
+                ))
                 .child(
                     button("first-open", "", true)
                         .mt_2()
@@ -388,7 +394,11 @@ impl Studio {
                         .px_5()
                         .child(icon(IconName::FolderOpen))
                         .child("영상 선택")
-                        .child(div().text_color(rgb(0xd8dfff)).child("⌘ O"))
+                        .child(
+                            div()
+                                .text_color(rgb(0xd8dfff))
+                                .child(platform::shortcut("⌘ O", "Ctrl+O")),
+                        )
                         .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
                 );
         }
@@ -404,8 +414,8 @@ impl Studio {
         column().flex_1().justify_center().px(px(38.)).gap_3()
             .child(bold().text_size(px(19.)).mb_1().child(if self.duration>0 {"첫 대사를 기록해 보세요"} else {"장면을 보며 대사 쓰기"}))
             .child(div().text_color(rgb(MUTED)).text_size(px(14.)).line_height(px(23.)).mb_4()
-                .child("원하는 장면에서 ⌘ Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요."))
-            .children([("대사 쓰기 / 완료 후 재생","⌘ Enter"),("재생 / 일시 정지","⌘ K"),("3초 전후로 이동","⌘ ⌥ ←  →"),("영상 열기","⌘ O")].into_iter().map(|(name,binding)|
+                .child(platform::shortcut("원하는 장면에서 ⌘ Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요.","원하는 장면에서 Ctrl+Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요.")))
+            .children([("대사 쓰기 / 완료 후 재생",platform::shortcut("⌘ Enter","Ctrl+Enter")),("재생 / 일시 정지",platform::shortcut("⌘ K","Ctrl+K")),("3초 전후로 이동",platform::shortcut("⌘ ⌥ ←  →","Ctrl+Alt+←  →")),("영상 열기",platform::shortcut("⌘ O","Ctrl+O"))].into_iter().map(|(name,binding)|
                 row().justify_between().h(px(37.)).child(name).child(key(binding))))
     }
 
@@ -527,8 +537,12 @@ impl Studio {
                             },
                         )))
                         .child(
-                            button("continue", "완료 후 재생  ⌘↵", true)
-                                .on_click(cx.listener(|s, _, w, cx| s.commit_or_stamp(w, cx))),
+                            button(
+                                "continue",
+                                platform::shortcut("완료 후 재생  ⌘↵", "완료 후 재생  Ctrl+Enter"),
+                                true,
+                            )
+                            .on_click(cx.listener(|s, _, w, cx| s.commit_or_stamp(w, cx))),
                         ),
                 );
         } else {
@@ -537,7 +551,11 @@ impl Studio {
                     .h(px(44.))
                     .child(icon(IconName::Plus))
                     .child("현재 시각에 대사 추가")
-                    .child(div().text_color(rgb(0xd8dfff)).child("⌘↵"))
+                    .child(
+                        div()
+                            .text_color(rgb(0xd8dfff))
+                            .child(platform::shortcut("⌘↵", "Ctrl+Enter")),
+                    )
                     .on_click(cx.listener(|s, _, w, cx| s.edit_at(None, w, cx))),
             );
         }
@@ -693,7 +711,7 @@ impl Render for Studio {
                                     .id("restore")
                                     .cursor_pointer()
                                     .text_color(rgb(BLUE))
-                                    .child("삭제 취소  ⌘Z")
+                                    .child(platform::shortcut("삭제 취소  ⌘Z","삭제 취소  Ctrl+Z"))
                                     .on_click(cx.listener(|s, _, _, cx| s.undo_remove(cx))),
                             )
                         },
@@ -702,7 +720,7 @@ impl Render for Studio {
                         d.child("Esc   대사 목록으로 돌아가기")
                     })
                     .when(self.duration > 0 && self.assistant.is_none(), |d| {
-                        d.child("⌘ K   재생 / 정지       ⌘ ⌥ ←  →   3초 이동       ⌘ E   내보내기")
+                        d.child(platform::shortcut("⌘ K   재생 / 정지       ⌘ ⌥ ←  →   3초 이동       ⌘ E   내보내기","Ctrl+K   재생 / 정지       Ctrl+Alt+←  →   3초 이동       Ctrl+E   내보내기"))
                     }),
             )
     }

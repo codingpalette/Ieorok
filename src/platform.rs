@@ -23,7 +23,7 @@ fn storage_is_per_user() {
     assert!(path.is_absolute() && path.ends_with("Ieorok"));
 }
 
-pub const VIDEO: bool = cfg!(target_os = "macos");
+pub const VIDEO: bool = true;
 pub const AI: bool = cfg!(target_os = "macos");
 
 pub fn shortcut(mac: &'static str, win: &'static str) -> &'static str {

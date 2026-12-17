@@ -6,7 +6,7 @@
 
 ## Windows x64
 
-Windows 10/11 x64용 노트 베타입니다. [릴리스](https://github.com/codingpalette/Ieorok/releases)에서 Windows x64 ZIP을 내려받아 모두 추출한 뒤 Ieorok.exe를 실행하세요. Ctrl+N으로 노트 작성, Ctrl+F로 검색, Ctrl+E로 Markdown 내보내기, Ctrl+Shift+B로 백업이 가능합니다. 영상과 AI는 Mac에서만 지원합니다. 데이터는 %LOCALAPPDATA%\Ieorok에 보관하며 Mac과 동기화하지 않습니다.
+Windows 10/11 x64용 노트 베타입니다. [릴리스](https://github.com/codingpalette/Ieorok/releases)에서 Windows x64 ZIP을 내려받아 모두 추출한 뒤 Ieorok.exe를 실행하세요. Ctrl+N으로 노트 작성, Ctrl+F로 검색, Ctrl+E로 Markdown 내보내기, Ctrl+Shift+B로 백업이 가능합니다. Ctrl+O로 영상을 열고 Ctrl+K로 재생하거나 멈춥니다. Ctrl+Enter로 대사를 입력하고 다시 누르면 재생됩니다. Windows Media Foundation이 지원하는 H.264/AAC MP4를 권장합니다. Windows N 에디션은 미디어 기능 팩이 필요합니다. AI는 현재 Mac에서 지원합니다. 데이터는 %LOCALAPPDATA%\Ieorok에 보관하며 Mac과 동기화하지 않습니다.
 
 ## Mac 설치와 업데이트
 

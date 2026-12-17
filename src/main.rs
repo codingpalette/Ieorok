@@ -13,10 +13,6 @@ mod mcp;
 mod menu;
 mod notes;
 mod platform;
-#[cfg(target_os = "macos")]
-mod player;
-#[cfg(windows)]
-#[path = "windows/player.rs"]
 mod player;
 mod profiles;
 mod references;
