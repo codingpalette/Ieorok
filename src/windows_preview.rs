@@ -13,7 +13,7 @@ fn check(root: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
                       INSERT INTO f VALUES('한글 검색 확인');",
     )?;
     let count: i32 = db.query_row(
-        "SELECT count(*) FROM f WHERE body MATCH '한글 검색'",
+        "SELECT count(*) FROM f WHERE body MATCH '\"한글 검색\"'",
         [],
         |row| row.get(0),
     )?;
