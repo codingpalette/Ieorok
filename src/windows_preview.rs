@@ -1,4 +1,7 @@
-use gpui::{prelude::*, *};
+use gpui::{
+    Application, Bounds, Context, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
+    prelude::*, px, rgb, size,
+};
 use rusqlite::Connection;
 
 fn check(root: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
