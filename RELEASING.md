@@ -1,4 +1,4 @@
-# 버전 관리와 macOS 배포
+# 버전 관리와 Windows·macOS 배포
 
 기준 버전은 `Cargo.toml`의 `package.version`이다. 창 제목, 앱 정보, DMG 이름과 릴리스 태그에 이 버전을 쓴다. `main`에 일반 커밋을 올리면 배포되지 않는다.
 
@@ -40,6 +40,12 @@ shasum -a 256 -c Ieorok-0.1.0-macOS-arm64.dmg.sha256
 네트워크 오류로 푸시가 실패해 로컬에만 태그가 남았다면 커밋을 확인하고 `git push --atomic origin main refs/tags/v0.1.1`처럼 해당 태그를 다시 푸시한다. GitHub 실행 중 일시적인 오류는 Actions에서 재시도한다.
 
 재실행할 때는 해당 릴리스의 Actions 기록에서 다시 실행한다. 수동 실행은 브랜치 대신 해당 태그를 ref로 지정하고 입력 tag도 같은 값으로 설정한다. 이미 공개된 릴리스의 변경은 새 버전으로 배포한다.
+
+## Windows 빌드와 업데이트 검증
+
+- Windows 워크플로는 x64 MSVC로 빌드하고 합성 MP4 재생과 캡처, 한글 노트, 로컬 MCP 통신을 테스트한다. Inno Setup 6으로 만든 설치 프로그램을 격리된 CI 환경에서 설치하고 실행한다. 재설치와 제거 후 보관함의 해시가 같아야 한다.
+- 릴리스 작업은 Windows 설치 파일의 체크섬을 확인한 다음 Mac DMG와 함께 업데이트 정보를 서명한다. `windows-update.json`의 Ed25519 서명은 플랫폼 식별자, 버전, 설치 파일의 SHA-256을 포함한다. 공개 후 `swift scripts/verify-windows.swift scripts/sparkle.pub windows-update.json Ieorok-1.12.0-Windows-x64-Setup.exe`로 검증한다.
+- 정식 릴리스에는 DMG와 Setup.exe, 각 SHA-256 파일, appcast.xml, windows-update.json 총 여섯 파일을 포함한다. Windows 게시자 서명과 Apple 공증은 별도다.
 
 ## Sparkle 서명과 테스트
 

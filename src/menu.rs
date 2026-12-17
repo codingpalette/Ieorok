@@ -145,15 +145,17 @@ pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
 impl Studio {
     #[cfg(target_os = "macos")]
     fn update_relaunch_guard(&self) {
-        let busy = self.dirty
+        unsafe { ieorok_update_blocked(self.update_busy()) }
+    }
+    pub(crate) fn update_busy(&self) -> bool {
+        self.dirty
             || self.assistant.as_ref().is_some_and(|a| a.job.is_some())
             || self
                 .desk
                 .as_ref()
                 .and_then(|d| d.editor.as_ref())
                 .and_then(|e| e.ai.as_ref())
-                .is_some_and(|a| a.job.is_some());
-        unsafe { ieorok_update_blocked(busy) };
+                .is_some_and(|a| a.job.is_some())
     }
 
     fn backup(&mut self, w: &mut Window, cx: &mut Context<Self>) {

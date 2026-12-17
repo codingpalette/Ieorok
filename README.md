@@ -1,12 +1,26 @@
 # 이어록 (Ieorok)
 
-일반 노트, 영상 대사, 참고 자료를 한곳에서 관리하는 **Apple Silicon Mac용 노트 앱**입니다. Markdown으로 기획을 정리하고, 영상에서 장면별 대사를 쓰고, 선택한 노트를 바탕으로 AI와 함께 초안을 만들 수 있습니다.
+일반 노트, 영상 대사, 참고 자료를 한곳에서 관리하는 **Windows x64와 Apple Silicon Mac용 노트 앱**입니다. Markdown으로 기획을 정리하고, 영상에서 장면별 대사를 쓰고, 선택한 노트를 바탕으로 AI와 함께 초안을 만들 수 있습니다.
 
 **[최신 버전 다운로드](https://github.com/codingpalette/Ieorok/releases/latest)** · [사용 설명서](DESKTOP.md) · [변경 이력](CHANGELOG.md) · [버전 관리와 배포](RELEASING.md)
 
-## Windows x64
+## Windows 설치와 업데이트
 
-Windows 10/11 x64용 노트 베타입니다. [릴리스](https://github.com/codingpalette/Ieorok/releases)에서 Windows x64 ZIP을 내려받아 모두 추출한 뒤 Ieorok.exe를 실행하세요. Ctrl+N으로 노트 작성, Ctrl+F로 검색, Ctrl+E로 Markdown 내보내기, Ctrl+Shift+B로 백업이 가능합니다. Ctrl+O로 영상을 열고 Ctrl+K로 재생하거나 멈춥니다. Ctrl+Enter로 대사를 입력하고 다시 누르면 재생됩니다. Windows Media Foundation이 지원하는 H.264/AAC MP4를 권장합니다. Windows N 에디션은 미디어 기능 팩이 필요합니다. Ctrl+J로 AI를 열고 Codex CLI 또는 Grok Bot 루틴을 선택하세요. Windows에서는 codex.exe가 PATH에 있고 로그인되어 있어야 합니다. Mac AI는 macOS 전용입니다. 로컬 MCP는 Ieorok.exe에 --mcp 인수를 지정하고 앱에서 공유를 켠 동안만 사용할 수 있어요. 데이터는 %LOCALAPPDATA%\Ieorok에 보관하며 Mac과 동기화하지 않습니다.
+1. [최신 릴리스](https://github.com/codingpalette/Ieorok/releases/latest)에서 이름이 `-Windows-x64-Setup.exe`로 끝나는 파일을 받아 실행하세요. v1.11.0 이하의 ZIP 사용자도 한 번 설치해야 합니다. 기존 이어록과 MCP 세션은 먼저 종료하세요.
+2. 기본 설치 위치는 `%LOCALAPPDATA%\Programs\Ieorok`입니다. 시작 메뉴에서 **Ieorok**을 여세요. 노트와 설정은 `%LOCALAPPDATA%\Ieorok`에 따로 남습니다. Mac과 동기화하지 않습니다.
+3. 앱 실행 중 하루 한 번 새 버전을 확인합니다. 노트 목록 아래의 **업데이트 확인**으로 직접 확인할 수도 있어요. **업데이트**를 누르면 버전과 SHA-256이 담긴 안내 파일의 서명을 확인한 뒤 설치 파일을 검증하고 설치 마법사를 엽니다. 공유와 AI 작업을 먼저 마치세요.
+
+Windows 게시자 인증서로 서명되지 않은 설치 파일입니다. 첫 설치 전 GitHub 저장소와 릴리스의 SHA-256을 확인하세요. 앱 내 업데이트의 Ed25519 서명과 Windows 게시자 서명은 별개입니다.
+
+| 작업 | Windows 단축키 |
+| --- | --- |
+| 새 노트, 검색, 목록으로 돌아가기 | Ctrl+N, Ctrl+F, Ctrl+1 |
+| 영상 열기, 재생 및 정지 | Ctrl+O, Ctrl+K |
+| 3초 전후 이동, 대사 작성 및 확정 | Ctrl+Alt+← 또는 →, Ctrl+Enter |
+| AI 열기, 단축키 보기 | Ctrl+J, Ctrl+/ |
+| Markdown 내보내기, 보관함 백업 | Ctrl+E, Ctrl+Shift+B |
+
+영상은 H.264/AAC MP4를 권장합니다. Windows N 에디션에는 미디어 기능 팩이 필요합니다. AI는 [Codex CLI와 로컬 MCP](MCP.md) 또는 [Grok Bot 웹훅 루틴](GROK.md)을 설정해야 합니다. Mac AI는 macOS 전용입니다.
 
 ## Mac 설치와 업데이트
 
@@ -163,7 +177,9 @@ v0.6.0부터 **MCP 연결 → 이 영상 공유 시작**으로 현재 영상을 
 
 ## 소스에서 빌드하기
 
-화면은 Rust와 GPUI로 구현했고 영상 재생에는 AVFoundation을 사용합니다. Apple Silicon Mac에 Rust, Python 3, macOS 26 이상 SDK가 포함된 Xcode를 준비한 뒤 저장소 루트에서 실행하세요.
+Windows x64에서는 MSVC 도구, Windows SDK, Rust와 Python 3을 준비해 `cargo test --release --locked`와 `cargo run --release --locked`를 실행하세요. 영상 재생에는 Windows Media Foundation을 사용합니다.
+
+Mac의 영상 재생에는 AVFoundation을 사용합니다. Apple Silicon Mac에 Rust, Python 3, macOS 26 이상 SDK가 포함된 Xcode를 준비한 뒤 저장소 루트에서 실행하세요.
 
 ```sh
 cargo test --release --locked
@@ -175,7 +191,7 @@ open 이어록.app
 
 ## 버전 관리와 배포
 
-앱 버전은 [Cargo.toml](Cargo.toml)의 `package.version`을 따릅니다. `v0.1.0` 같은 버전 태그를 푸시하면 [GitHub Actions](https://github.com/codingpalette/Ieorok/actions/workflows/release.yml)가 버전과 변경 이력을 확인하고 테스트와 빌드를 실행하도록 설정돼 있습니다. 검증이 끝나면 DMG, SHA-256 체크섬과 서명된 Sparkle 업데이트 안내 파일을 [GitHub Releases](https://github.com/codingpalette/Ieorok/releases)에 게시합니다.
+앱 버전은 [Cargo.toml](Cargo.toml)의 `package.version`을 따릅니다. `v0.1.0` 같은 버전 태그를 푸시하면 [GitHub Actions](https://github.com/codingpalette/Ieorok/actions/workflows/release.yml)가 버전과 변경 이력을 확인하고 테스트와 빌드를 실행하도록 설정돼 있습니다. 검증이 끝나면 Windows 설치 파일, DMG, 두 플랫폼의 SHA-256 체크섬과 서명된 업데이트 안내 파일을 [GitHub Releases](https://github.com/codingpalette/Ieorok/releases)에 게시합니다.
 
 버전을 올리는 명령, 릴리스 노트 작성법, 수동 재실행 절차는 [배포 안내서](RELEASING.md)에 정리했습니다.
 

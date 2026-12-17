@@ -2,9 +2,22 @@ $ErrorActionPreference = "Stop"
 Set-Location "$PSScriptRoot\.."
 $version = python scripts/version.py
 if ($LASTEXITCODE) { throw "version lookup failed" }
+$fileVersion = (Get-Item target/release/ieorok.exe).VersionInfo.ProductVersion
+if ($fileVersion -ne $version) { throw "Wrong Windows resource version ($fileVersion)" }
 $dist = New-Item -ItemType Directory -Force target/dist
-$folder = New-Item -ItemType Directory -Force "target/Ieorok-$version"
-Copy-Item target/release/ieorok.exe "$folder/Ieorok.exe"
+$iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+if (!(Test-Path $iscc)) { $iscc = (Get-Command ISCC.exe -ErrorAction Stop).Source }
+& $iscc "/DAppVersion=$version" scripts/windows.iss
+if ($LASTEXITCODE) { throw "Installer build failed" }
+$installer = Join-Path $dist.FullName "Ieorok-$version-Windows-x64-Setup.exe"
+if (!$env:RUNNER_TEMP) { throw "Installation test requires an isolated Windows runner" }
+$folder = Join-Path $env:RUNNER_TEMP "Ieorok-설치 테스트"
+function Install-IeorokFixture {
+    $result = Start-Process $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$folder""" -Wait -PassThru
+    if ($result.ExitCode -ne 0) { throw "Setup failed: $($result.ExitCode)" }
+    if ((Get-FileHash "$folder/Ieorok.exe").Hash -ne (Get-FileHash target/release/ieorok.exe).Hash) { throw "Wrong installed executable" }
+}
+Install-IeorokFixture
 $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "Ieorok-테스트-$version"
 New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
 $p = Start-Process "$folder/Ieorok.exe" -PassThru -RedirectStandardError "$folder/launch.log"
@@ -22,7 +35,13 @@ try {
 } finally {
     if (!$p.HasExited) { $p.Kill() }
 }
-$zip = "$dist/Ieorok-$version-Windows-x64.zip"
-Compress-Archive -Path "$folder/Ieorok.exe" -DestinationPath $zip -Force
-$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $(Split-Path $zip -Leaf)" | Set-Content "$zip.sha256" -Encoding ascii
+
+$db = "$env:LOCALAPPDATA\Ieorok\Ieorok.sqlite3"
+$before = (Get-FileHash $db).Hash
+Install-IeorokFixture
+if ((Get-FileHash $db).Hash -ne $before) { throw "Notes changed during reinstall" }
+$remove = Start-Process "$folder/unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+if ($remove.ExitCode -ne 0 -or (Test-Path "$folder/Ieorok.exe")) { throw "Uninstall failed" }
+if ((Get-FileHash $db).Hash -ne $before) { throw "Notes changed during uninstall" }
+$hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+"$hash  $(Split-Path $installer -Leaf)" | Set-Content "$installer.sha256" -Encoding ascii

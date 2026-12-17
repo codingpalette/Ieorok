@@ -1,5 +1,8 @@
 """Publish a signed single-release Sparkle feed alongside the exact tested DMG."""
 import base64
+import hashlib
+import json
+import tempfile
 from email.utils import formatdate
 import os
 from pathlib import Path
@@ -38,6 +41,18 @@ def feed(version, dmg, signature, changes):
     return ET.tostring(rss, encoding="utf-8", xml_declaration=True)
 
 
+def windows(version, installer, cmd, secret, public_key="scripts/sparkle.pub"):
+    digest = hashlib.sha256(installer.read_bytes()).hexdigest()
+    with tempfile.TemporaryDirectory() as temp:
+        msg = Path(temp) / "windows.bin"
+        msg.write_bytes(f"ieorok-windows-x64-v1\n{version}\n{digest}\n".encode("ascii"))
+        sig = subprocess.check_output([*cmd, "-p", msg], input=secret).decode("ascii").strip()
+    output = installer.with_name("windows-update.json")
+    output.write_text(json.dumps(dict(version=version, sha256=digest, signature=sig)) + "\n")
+    subprocess.run(["swift", "scripts/verify-windows.swift", public_key,
+                    output, installer], check=True)
+
+
 def main():
     os.chdir(ROOT)
     key = os.environ.pop("SPARKLE_PRIVATE_KEY", "").strip()
@@ -51,6 +66,9 @@ def main():
     cmd = ["target/sparkle/bin/sign_update"]
     cmd += ["-f", "-"] if key else ["--account", "app.ieorok.script.release"]
     secret = key.encode() if key else None
+    installer = dmg.with_name(f"Ieorok-{version}-Windows-x64-Setup.exe")
+    if installer.exists() or os.environ.get("CI"):
+        windows(version, installer, cmd, secret)
     sig = subprocess.check_output([*cmd, "-p", dmg], input=secret).strip()
     if len(base64.b64decode(sig, validate=True)) != 64:
         raise SystemExit("Invalid DMG signature")

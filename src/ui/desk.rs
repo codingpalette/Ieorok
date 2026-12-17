@@ -180,6 +180,19 @@ impl Studio {
                     ),
             )
             .child(list);
+        #[cfg(windows)]
+        let sidebar = sidebar.child(
+            button(
+                "check-updates",
+                if self.checking {
+                    "업데이트 확인 중…"
+                } else {
+                    "업데이트 확인"
+                },
+                false,
+            )
+            .on_click(cx.listener(|s, _, w, cx| s.check_windows(true, w, cx))),
+        );
         let mut pane = column().flex_1().min_w_0().h_full();
         if d.sharing_panel {
             let active = self.sharing.is_some();

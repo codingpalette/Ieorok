@@ -7,7 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from appcast import feed
+from appcast import feed, windows
 
 
 def keypair():
@@ -44,6 +44,17 @@ def test(root):
     file.write_bytes(file.read_bytes().replace("노트".encode(), "변경".encode()))
     assert subprocess.run(verify).returncode != 0
     print("Rejected changed DMG and changed appcast")
+    installer = root / "Ieorok-1.12.0-Windows-x64-Setup.exe"
+    installer.write_bytes(b"fixture installer")
+    windows("1.12.0", installer, [ROOT / "target/sparkle/bin/sign_update", "-f", "-"], key, pub)
+    manifest = root / "windows-update.json"
+    verify = ["swift", ROOT / "scripts/verify-windows.swift", pub, manifest, installer]
+    installer.write_bytes(b"changed installer")
+    assert subprocess.run(verify).returncode != 0
+    installer.write_bytes(b"fixture installer")
+    manifest.write_bytes(manifest.read_bytes().replace(b"1.12.0", b"1.12.1"))
+    assert subprocess.run(verify).returncode != 0
+    print("Rejected changed Windows installer and changed version")
 
 
 if __name__ == "__main__":

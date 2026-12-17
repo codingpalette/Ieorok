@@ -41,6 +41,7 @@ fn build_mac() {
 }
 
 fn build_windows() {
+    windows_resources();
     println!("cargo:rerun-if-changed=src/windows/media.cpp");
     cc::Build::new()
         .cpp(true)
@@ -67,4 +68,67 @@ fn build_windows() {
     for dll in ["mfplat", "mfreadwrite"] {
         println!("cargo:rustc-link-arg=/DELAYLOAD:{dll}.dll");
     }
+}
+
+fn windows_resources() {
+    use std::{env, fs, path::PathBuf, process::Command};
+    println!("cargo:rerun-if-changed=src/windows/ieorok.ico");
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let version = env!("CARGO_PKG_VERSION");
+    let numbers = version.replace('.', ",");
+    let res = out.join("ieorok.res");
+    let source = out.join("ieorok.rc");
+    fs::write(
+        &source,
+        format!(
+            r#"
+1 ICON "src/windows/ieorok.ico"
+1 VERSIONINFO
+FILEVERSION {numbers},0
+PRODUCTVERSION {numbers},0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+    VALUE "FileDescription", "Ieorok"
+    VALUE "FileVersion", "{version}"
+    VALUE "ProductName", "Ieorok"
+    VALUE "ProductVersion", "{version}"
+    VALUE "OriginalFilename", "Ieorok.exe"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+    VALUE "Translation", 0x0409, 1200
+ END
+END
+"#
+        ),
+    )
+    .unwrap();
+    let kits = env::var_os("ProgramFiles(x86)")
+        .map(PathBuf::from)
+        .and_then(|base| fs::read_dir(base.join("Windows Kits/10/bin")).ok());
+    let tool = kits
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|d| d.path().join("x64/rc.exe"))
+        .filter(|path| path.is_file())
+        .max()
+        .unwrap_or_else(|| "rc.exe".into());
+    let status = Command::new(tool)
+        .args(["/nologo", "/fo"])
+        .arg(&res)
+        .arg(source)
+        .status()
+        .expect("Windows SDK resource compiler");
+    assert!(
+        status.success(),
+        "building Windows icon and version resources"
+    );
+    println!("cargo:rustc-link-arg-bin=ieorok={}", res.display());
 }

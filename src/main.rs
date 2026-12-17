@@ -22,6 +22,9 @@ mod search;
 mod setup;
 mod tunnel;
 mod ui;
+#[cfg(any(test, windows))]
+#[path = "windows/update.rs"]
+mod update;
 mod writer;
 
 use gpui::*;
@@ -42,6 +45,8 @@ struct Editing {
 }
 
 struct Studio {
+    #[cfg(any(test, windows))]
+    checking: bool,
     desk: Option<desk::Desk>,
     focus: FocusHandle,
     movie: Option<PathBuf>,
@@ -74,6 +79,8 @@ impl Studio {
         let focus = cx.focus_handle();
         window.focus(&focus);
         let mut studio = Self {
+            #[cfg(any(test, windows))]
+            checking: false,
             desk: None,
             focus,
             movie: None,
@@ -627,6 +634,24 @@ fn main() {
                 |window, cx| {
                     let view = cx.new(|cx| Studio::new(window, cx));
                     menu::connect(&view, window, cx);
+                    #[cfg(any(test, windows))]
+                    {
+                        let updates = view.downgrade();
+                        window
+                            .spawn(cx, async move |cx| {
+                                Timer::after(Duration::from_secs(8)).await;
+                                loop {
+                                    if updates
+                                        .update_in(cx, |s, w, cx| s.check_windows(false, w, cx))
+                                        .is_err()
+                                    {
+                                        break;
+                                    }
+                                    Timer::after(Duration::from_secs(3600)).await;
+                                }
+                            })
+                            .detach();
+                    }
                     // Dispatch transport controls before the text editor handles Cmd+Enter.
                     let shortcuts = view.downgrade();
                     cx.intercept_keystrokes(move |event, window, cx| {
