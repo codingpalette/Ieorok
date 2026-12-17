@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 version=$(python3 scripts/version.py)
 name="Ieorok-$version-macOS-arm64.dmg"
 mkdir -p target/dist
-tmp=$(mktemp -d "$PWD/target/dmg.XXXXXXXX")
+tmp=$(mktemp -d)
 cleanup() {
     if [ -n "${mounted:-}" ]; then
         hdiutil detach "$tmp/mount" -quiet || return 1
@@ -25,6 +25,17 @@ mounted=yes
 app="$tmp/mount/이어록.app"
 codesign --verify --deep --strict "$app"
 lipo "$app/Contents/MacOS/ieorok" -verify_arch arm64
+plist="$app/Contents/Info.plist"
+test "$(plutil -extract SUPublicEDKey raw "$plist")" = "$(cat scripts/sparkle.pub)"
+test "$(plutil -extract SUFeedURL raw "$plist")" = "https://github.com/codingpalette/Ieorok/releases/latest/download/appcast.xml"
+for flag in SUEnableAutomaticChecks SURequireSignedFeed SURequireFeedBundleIdentifier SUVerifyUpdateBeforeExtraction; do
+    test "$(plutil -extract "$flag" raw "$plist")" = true
+done
+test -x "$app/Contents/Frameworks/Sparkle.framework/Autoupdate"
+test -f "$app/Contents/Resources/Sparkle-LICENSE.txt"
+otool -L "$app/Contents/MacOS/ieorok" | grep -q '@rpath/Sparkle.framework/'
+otool -l "$app/Contents/MacOS/ieorok" | grep -q '@executable_path/../Frameworks'
+codesign --verify --deep --strict "$app/Contents/Frameworks/Sparkle.framework"
 if [ -f src/LocalAI.swift ]; then
     test -x "$app/Contents/MacOS/IeorokAI"
     lipo "$app/Contents/MacOS/IeorokAI" -verify_arch arm64

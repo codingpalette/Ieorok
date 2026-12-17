@@ -2,10 +2,18 @@
 set -eu
 cd "$(dirname "$0")"
 version=$(python3 scripts/version.py)
-cargo build --release --locked
+sh scripts/sparkle.sh
+public_key=$(cat scripts/sparkle.pub)
+test "$(printf %s "$public_key" | base64 -D | wc -c)" -eq 32
+IEOROK_SPARKLE_DIR="$PWD/target/sparkle" cargo build --release --locked
 app="${1:-.}/이어록.app"
 bundle="$app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources"
+mkdir -p "$bundle/Frameworks"
+framework="$bundle/Frameworks/Sparkle.framework"
+rm -rf "$framework"
+ditto target/sparkle/Sparkle.framework "$framework"
+cp target/sparkle/LICENSE "$bundle/Resources/Sparkle-LICENSE.txt"
 cp target/release/ieorok "$bundle/MacOS/ieorok.new"
 mv "$bundle/MacOS/ieorok.new" "$bundle/MacOS/ieorok"
 swiftc -parse-as-library -O -target arm64-apple-macos26.0 src/LocalAI.swift -o "$bundle/MacOS/IeorokAI.new"
@@ -23,6 +31,20 @@ cat > "$bundle/Info.plist" <<PLIST
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$version</string>
 <key>CFBundleIconFile</key><string>Ieorok</string>
+<key>CFBundleDevelopmentRegion</key><string>ko</string>
+<key>CFBundleLocalizations</key><array><string>ko</string></array>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>SUFeedURL</key><string>https://github.com/codingpalette/Ieorok/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>$public_key</string>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUScheduledCheckInterval</key><integer>86400</integer>
+<key>SUAutomaticallyUpdate</key><false/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
+<key>SUAllowsPackageUpdates</key><false/>
+<key>SUAllowsKeyRotationBeforeExtraction</key><false/>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

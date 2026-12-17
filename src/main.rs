@@ -8,6 +8,7 @@ mod desk;
 mod draft;
 mod library;
 mod mcp;
+mod menu;
 mod notes;
 mod player;
 mod profiles;
@@ -591,11 +592,7 @@ fn main() {
         .run(|cx| {
             gpui_component::init(cx);
             Theme::change(ThemeMode::Light, None, cx);
-            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-            cx.set_menus(vec![Menu {
-                name: "이어록".into(),
-                items: vec![MenuItem::action("이어록 종료", Quit)],
-            }]);
+            menu::install(cx);
             cx.on_window_closed(|cx| cx.quit()).detach();
             let bounds = Bounds::centered(None, size(px(1180.), px(730.)), cx);
             cx.open_window(
@@ -612,6 +609,7 @@ fn main() {
                 },
                 |window, cx| {
                     let view = cx.new(|cx| Studio::new(window, cx));
+                    menu::connect(&view, window, cx);
                     // Dispatch transport controls before the text editor handles Cmd+Enter.
                     let shortcuts = view.downgrade();
                     cx.intercept_keystrokes(move |event, window, cx| {

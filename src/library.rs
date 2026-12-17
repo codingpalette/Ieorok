@@ -134,9 +134,66 @@ fn save_all(path: &Path, values: &[&[u8]]) -> io::Result<()> {
     tx.commit().map_err(err)
 }
 
+/// A snapshot includes committed WAL pages. Never overwrite the live database or an earlier backup.
+pub fn backup(root: &Path, dest: &Path) -> Result<(), &'static str> {
+    if !dest.extension().is_some_and(|ext| ext == "sqlite3") || dest.try_exists().unwrap_or(true) {
+        return Err("기존 파일과 겹치지 않는 새 .sqlite3 파일 이름을 지정하세요.");
+    }
+    let source = root.join(DB);
+    let db = Connection::open_with_flags(&source, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|_| "원본 보관함을 열 수 없어요.")?;
+    let tmp = tempfile::NamedTempFile::new_in(dest.parent().ok_or("폴더를 선택하세요.")?)
+        .map_err(|_| "선택한 폴더의 쓰기 권한을 확인하세요.")?;
+    db.execute(
+        "VACUUM INTO ?1",
+        [tmp.path().to_str().ok_or("저장 위치를 확인하세요.")?],
+    )
+    .map_err(|_| "저장 공간을 확인하고 잠시 후 다시 시도하세요.")?;
+    let check = Connection::open_with_flags(tmp.path(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|conn| {
+            conn.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+        });
+    if !matches!(check.as_deref(), Ok("ok")) {
+        return Err("백업 무결성 검사에 실패했어요.");
+    }
+    tmp.as_file()
+        .sync_all()
+        .map_err(|_| "저장 공간을 확인하세요.")?;
+    tmp.persist_noclobber(dest)
+        .map_err(|_| "새 파일 이름과 저장 권한을 확인하세요.")?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn snapshot_includes_wal_and_preserves_existing_files() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        let dest = root.join("보관함 사본.sqlite3");
+        assert!(backup(root, &dest).is_err());
+        let db = open(root).unwrap();
+        db.execute_batch("PRAGMA journal_mode=WAL; INSERT INTO folders(name) VALUES('첫 폴더');")
+            .unwrap();
+        let script = root.join(format!("{}.json", "a".repeat(64)));
+        save(&script, b"[]").unwrap();
+        backup(root, &dest).unwrap();
+        db.execute_batch("DELETE FROM folders").unwrap();
+        assert!(backup(root, &dest).is_err());
+        assert!(backup(root, &root.join(DB)).is_err());
+        let copy = Connection::open(&dest).unwrap();
+        assert_eq!(
+            copy.query_row("SELECT name FROM folders", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "첫 폴더"
+        );
+        assert_eq!(
+            copy.query_row("SELECT data FROM assets", [], |r| r.get::<_, Vec<u8>>(0))
+                .unwrap(),
+            b"[]"
+        );
+    }
     #[test]
     fn imports_old_files_once_and_keeps_original_bytes() {
         let root = tempfile::tempdir().unwrap();
