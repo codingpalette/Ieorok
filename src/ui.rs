@@ -114,7 +114,7 @@ impl Studio {
                     .text_color(rgb(MUTED))
                     .child(movie.unwrap_or_else(|| "롱폼 대사 편집기".into())),
             )
-            .when(self.duration > 0, |d| {
+            .when(self.duration > 0 && platform::AI, |d| {
                 d.child(
                     button(
                         "mcp-status",

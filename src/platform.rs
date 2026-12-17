@@ -22,3 +22,31 @@ fn storage_is_per_user() {
     let path = data_dir();
     assert!(path.is_absolute() && path.ends_with("Ieorok"));
 }
+
+pub const VIDEO: bool = cfg!(target_os = "macos");
+pub const AI: bool = cfg!(target_os = "macos");
+
+pub fn shortcut(mac: &'static str, win: &'static str) -> &'static str {
+    if cfg!(windows) { win } else { mac }
+}
+
+#[cfg(windows)]
+pub fn command(path: &std::path::Path) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new(path);
+    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    command
+}
+pub fn curl() -> std::process::Command {
+    #[cfg(unix)]
+    {
+        std::process::Command::new("/usr/bin/curl")
+    }
+    #[cfg(windows)]
+    {
+        let dir = std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        command(&dir.join("System32/curl.exe"))
+    }
+}

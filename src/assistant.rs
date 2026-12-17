@@ -2,6 +2,7 @@ use super::*;
 use crate::bots::{Book, Change, Profile};
 use std::sync::Arc;
 
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn grok_bot_available() -> bool;
 }
@@ -272,6 +273,7 @@ impl Studio {
                 p.bots.url(&p.request(&self.cues, cx))
             };
             match target {
+                #[cfg(target_os = "macos")]
                 Ok(_) if !unsafe { grok_bot_available() } => {
                     p.status =
                         "Grok Bot 설치를 확인하거나 요청문과 장면을 따로 복사해 주세요.".into();

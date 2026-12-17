@@ -17,6 +17,7 @@ try {
     }
     if ($i -eq 60) { Get-Content "$folder/launch.log"; throw 'No responsive Ieorok window' }
     Write-Host "Started $($p.MainWindowTitle)"
+    if (!(Test-Path "$env:LOCALAPPDATA\Ieorok\Ieorok.sqlite3")) { throw 'Missing Windows notebook database' }
     if (!$p.CloseMainWindow() -or !$p.WaitForExit(15000) -or $p.ExitCode -ne 0) { throw 'Clean shutdown failed' }
 } finally {
     if (!$p.HasExited) { $p.Kill() }

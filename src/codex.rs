@@ -3,13 +3,23 @@ use crate::ai::Mode;
 use std::{
     env, fs,
     io::Write,
-    os::unix::{fs::PermissionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
+#[cfg(unix)]
+use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+
+#[cfg(windows)]
+pub fn binary() -> Option<PathBuf> {
+    env::split_paths(&env::var_os("PATH")?)
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join("codex.exe"))
+        .find(|p| p.is_file())
+}
+#[cfg(unix)]
 pub fn binary() -> Option<PathBuf> {
     let mut dirs: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default())
         .filter(|p| p.is_absolute())
@@ -36,7 +46,12 @@ pub fn binary() -> Option<PathBuf> {
     })
 }
 pub fn command(path: &Path) -> Command {
+    #[cfg(windows)]
+    let mut cmd = crate::platform::command(path);
+    #[cfg(unix)]
     let mut cmd = Command::new(path);
+    #[cfg(unix)]
+    cmd.process_group(0);
     if let Some(bin) = path.parent() {
         let mut dirs = vec![bin.to_owned()];
         dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
@@ -75,7 +90,7 @@ fn invoke(
     let io_error = "Codex 작업 파일을 확인하세요.";
     fs::write(dir.join("schema.json"), schema(count)).map_err(|_| io_error)?;
     let mut cmd = command(bin);
-    cmd.current_dir(dir).process_group(0).args([
+    cmd.current_dir(dir).args([
         "exec",
         "--ignore-user-config",
         "--disable",
@@ -114,6 +129,7 @@ fn invoke(
     loop {
         if !input_ok || stop.load(Ordering::Acquire) || start.elapsed() > Duration::from_secs(240) {
             // This subprocess has its own process group, including the npm launcher.
+            #[cfg(unix)]
             unsafe {
                 libc::killpg(child.id() as i32, libc::SIGKILL);
             }
@@ -161,6 +177,7 @@ mod tests {
         assert!(decode(br#"{"lines":["one","one"]}"#, 2).is_err());
         assert_eq!(decode(br#"{"lines":["one"]}"#, 1).unwrap(), ["one"]);
     }
+    #[cfg(unix)]
     #[test]
     fn fake_cli_gets_image_and_stdin_and_returns_json() {
         let d = tempfile::tempdir().unwrap();

@@ -176,3 +176,26 @@ mod tests {
         assert_eq!(db.get(&n.id).unwrap().body, "# 첫 장면\n\n**시작**");
     }
 }
+
+#[test]
+fn portable_notebook_survives_reopen_and_backup() {
+    let home = tempfile::tempdir().unwrap();
+    let db = Store::open(home.path()).unwrap();
+    let folder = db.add_folder("게임 노트").unwrap();
+    let intro = db.create("도입", "#공략 첫 장면", Some(folder)).unwrap();
+    let mut next = db.create("본편", "", None).unwrap();
+    next.body = format!("**중간 보스** {}", intro.link());
+    db.update(&mut next).unwrap();
+    drop(db);
+    let db = Store::open(home.path()).unwrap();
+    assert_eq!(
+        db.search(Scope::Folder(folder), "#공략").unwrap()[0].id,
+        intro.id
+    );
+    assert_eq!(db.search(Scope::All, "중간 보스").unwrap()[0].id, next.id);
+    assert_eq!(db.links(&db.get(&intro.id).unwrap()).unwrap().len(), 1);
+    let restored = tempfile::tempdir().unwrap();
+    crate::library::backup(home.path(), &restored.path().join(crate::library::DB)).unwrap();
+    let copy = Store::open(restored.path()).unwrap();
+    assert_eq!(copy.get(&next.id).unwrap().body, next.body);
+}

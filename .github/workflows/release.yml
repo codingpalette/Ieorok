@@ -17,7 +17,26 @@ permissions:
 concurrency: release-${{ inputs.tag || github.ref_name }}
 
 jobs:
+  pending:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - name: Skip tags created by an existing release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
   windows:
+    needs: pending
+    if: needs.pending.outputs.publish == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/windows.yml

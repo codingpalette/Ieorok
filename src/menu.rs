@@ -17,21 +17,23 @@ actions!(
     ]
 );
 
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn ieorok_start_updates();
     fn ieorok_update_blocked(blocked: bool);
 }
 
 pub fn install(cx: &mut App) {
+    use crate::platform::shortcut;
     cx.bind_keys([
-        KeyBinding::new("cmd-q", Quit, None),
-        KeyBinding::new("cmd-n", NewNote, None),
-        KeyBinding::new("cmd-o", OpenVideo, None),
-        KeyBinding::new("cmd-s", SaveNow, None),
-        KeyBinding::new("cmd-e", ExportText, None),
-        KeyBinding::new("cmd-shift-b", Backup, None),
-        KeyBinding::new("cmd-1", ShowNotes, None),
-        KeyBinding::new("cmd-/", HelpKeys, None),
+        KeyBinding::new(shortcut("cmd-q", "ctrl-q"), Quit, None),
+        KeyBinding::new(shortcut("cmd-n", "ctrl-n"), NewNote, None),
+        KeyBinding::new(shortcut("cmd-o", "ctrl-o"), OpenVideo, None),
+        KeyBinding::new(shortcut("cmd-s", "ctrl-s"), SaveNow, None),
+        KeyBinding::new(shortcut("cmd-e", "ctrl-e"), ExportText, None),
+        KeyBinding::new(shortcut("cmd-shift-b", "ctrl-shift-b"), Backup, None),
+        KeyBinding::new(shortcut("cmd-1", "ctrl-1"), ShowNotes, None),
+        KeyBinding::new(shortcut("cmd-/", "ctrl-/"), HelpKeys, None),
     ]);
     cx.set_menus(vec![
         Menu {
@@ -79,7 +81,10 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &Changes, cx| cx.open_url("https://github.com/codingpalette/Ieorok/releases"));
     cx.on_action(|_: &RevealLibrary, cx| cx.reveal_path(&folder().join(library::DB)));
     // GPUI owns the application menu. Insert native items only after it has been set.
-    unsafe { ieorok_start_updates() };
+    #[cfg(target_os = "macos")]
+    unsafe {
+        ieorok_start_updates()
+    };
 }
 
 // Native menu selection can arrive while GPUI has no active window (e.g. Stage Manager).
@@ -127,16 +132,18 @@ pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
         _ = w.prompt(
             PromptLevel::Info,
             "이어록 단축키",
-            Some(keys),
+           Some(crate::platform::shortcut(keys,"Ctrl+N   새 노트     Ctrl+F   검색\nCtrl+S   저장     Ctrl+E   Markdown 내보내기\nCtrl+Shift+B   보관함 백업     Ctrl+/   단축키 보기")),
             &["확인"],
             cx,
         );
     });
+    #[cfg(target_os = "macos")]
     cx.observe(view, |studio, cx| studio.read(cx).update_relaunch_guard())
         .detach();
 }
 
 impl Studio {
+    #[cfg(target_os = "macos")]
     fn update_relaunch_guard(&self) {
         let busy = self.dirty
             || self.assistant.as_ref().is_some_and(|a| a.job.is_some())

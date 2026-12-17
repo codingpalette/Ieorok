@@ -71,7 +71,7 @@ impl Hook {
     }
     fn post(&self, notice: &str) -> Result<()> {
         // No keys in parameters, job files, logs or shell history.
-        let mut child = Command::new("/usr/bin/curl")
+        let mut child = crate::platform::curl()
             .args([
                 "-q",
                 "-g",
@@ -86,7 +86,7 @@ impl Hook {
                 "--data-binary",
                 notice,
                 "--output",
-                "/dev/null",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
                 "--write-out",
                 "%{response_code}",
                 "--url",
@@ -365,7 +365,7 @@ mod remote_tests {
         net::TcpListener,
     };
     fn send(port: u16, key: &str, body: Value) -> (u16, Value) {
-        let res = Command::new("/usr/bin/curl")
+        let res = crate::platform::curl()
             .args([
                 "-q",
                 "-sS",
@@ -390,7 +390,7 @@ mod remote_tests {
         let s = String::from_utf8(res.stdout).unwrap();
         let (body, status) = s.rsplit_once('\n').unwrap();
         (
-            status.parse().unwrap(),
+            status.trim().parse().unwrap(),
             serde_json::from_str(body).unwrap_or(Value::Null),
         )
     }

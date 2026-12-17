@@ -1,9 +1,30 @@
 //! One local stdio process per MCP client. The GUI owns the video and review state.
+#[cfg(unix)]
 mod bridge;
 mod notes;
+#[cfg(unix)]
 mod server;
+#[cfg(unix)]
 pub use bridge::Sharing;
+#[cfg(unix)]
 pub use server::serve;
+#[cfg(windows)]
+pub struct Sharing {
+    pub last: Option<&'static str>,
+}
+#[cfg(windows)]
+pub fn serve() -> Result<(), Box<dyn std::error::Error>> {
+    Err("이 Windows 버전은 MCP를 지원하지 않습니다.".into())
+}
+#[cfg(windows)]
+impl crate::Studio {
+    pub fn toggle_share(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) {
+        self.sharing = None;
+    }
+    pub fn mcp_settings(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) {
+        self.sharing = None;
+    }
+}
 
 use crate::{
     draft::{Draft, INTERVALS},

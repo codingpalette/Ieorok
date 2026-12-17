@@ -21,6 +21,9 @@ impl Studio {
             (Scope::Videos, "영상 노트".into()),
             (Scope::Trash, "휴지통".into()),
         ];
+        if !platform::VIDEO {
+            scopes.retain(|(s, _)| *s != Scope::Videos);
+        }
         scopes.extend(
             d.folders
                 .iter()
@@ -104,26 +107,28 @@ impl Studio {
                     .child(logo())
                     .child(bold().text_size(px(19.)).child("이어록"))
                     .child(div().flex_1())
-                    .child(
-                        button(
-                            "share-notes",
-                            if self.sharing.is_some() {
-                                "공유 중"
-                            } else {
-                                "MCP"
-                            },
-                            self.sharing.is_some(),
-                        )
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            if let Some(d) = &mut s.desk {
-                                if let Some(e) = &mut d.editor {
-                                    e.ai = None;
+                    .when(platform::AI, |bar| {
+                        bar.child(
+                            button(
+                                "share-notes",
+                                if self.sharing.is_some() {
+                                    "공유 중"
+                                } else {
+                                    "MCP"
+                                },
+                                self.sharing.is_some(),
+                            )
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if let Some(d) = &mut s.desk {
+                                    if let Some(e) = &mut d.editor {
+                                        e.ai = None;
+                                    }
+                                    d.sharing_panel = !d.sharing_panel;
+                                    cx.notify();
                                 }
-                                d.sharing_panel = !d.sharing_panel;
-                                cx.notify();
-                            }
-                        })),
-                    ),
+                            })),
+                        )
+                    }),
             )
             .child(
                 row()
@@ -133,11 +138,13 @@ impl Studio {
                             .flex_1()
                             .on_click(cx.listener(|s, _, w, cx| s.new_note(w, cx))),
                     )
-                    .child(
-                        button("video", "영상 열기", false)
-                            .flex_1()
-                            .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
-                    ),
+                    .when(platform::VIDEO, |bar| {
+                        bar.child(
+                            button("video", "영상 열기", false)
+                                .flex_1()
+                                .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
+                        )
+                    }),
             )
             .child(Input::new(&d.search).w_full())
             .child(folders)
@@ -208,7 +215,7 @@ impl Studio {
                 .border_b_1()
                 .border_color(rgb(BORDER))
                 .child(label(folder.to_owned()).truncate().flex_1().min_w_0())
-                .when(!e.note.trashed, |bar| {
+                .when(platform::AI && !e.note.trashed, |bar| {
                     bar.child(
                         button("ai-open", "✦ AI", true)
                             .on_click(cx.listener(|s, _, w, cx| s.toggle_companion(w, cx))),
@@ -427,15 +434,19 @@ impl Studio {
                     } else {
                         "첫 노트를 작성해 보세요"
                     }))
-                    .child(label("⌘ N   새 노트       ⌘ O   영상 열기")),
+                    .child(label(platform::shortcut(
+                        "⌘ N   새 노트       ⌘ O   영상 열기",
+                        "Ctrl+N   새 노트     Ctrl+F   검색     Ctrl+/   단축키",
+                    ))),
             );
         }
         let status = if !d.error.is_empty() {
             d.error.clone()
         } else if let Some(e) = &d.editor {
             format!(
-                "이 Mac에 자동 저장   ·   {}자   ·   ⌘ E  Markdown 내보내기",
-                e.note.body.chars().count()
+                "이 기기에 자동 저장   ·   {}자   ·   {}  Markdown 내보내기",
+                e.note.body.chars().count(),
+                platform::shortcut("⌘ E", "Ctrl+E")
             )
         } else {
             "로컬 보관함".into()

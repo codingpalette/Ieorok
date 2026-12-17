@@ -4,7 +4,6 @@ use serde_json::Value;
 use std::{
     ffi::OsStr,
     io::{Read, Seek},
-    os::unix::process::CommandExt,
     path::Path,
     process::Stdio,
     time::{Duration, Instant},
@@ -19,7 +18,6 @@ fn cli(bin: &Path, args: &[&OsStr]) -> Result<(bool, Vec<u8>)> {
     let mut out = tempfile::tempfile().map_err(|_| FAILED)?;
     let mut child = codex::command(bin)
         .args(args)
-        .process_group(0)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(out.try_clone().map_err(|_| FAILED)?)
@@ -37,6 +35,7 @@ fn cli(bin: &Path, args: &[&OsStr]) -> Result<(bool, Vec<u8>)> {
         }
         if start.elapsed() > Duration::from_secs(12) {
             // This child, including any npm launcher, runs in a dedicated process group.
+            #[cfg(unix)]
             unsafe {
                 libc::killpg(child.id() as i32, libc::SIGKILL);
             }
@@ -154,7 +153,7 @@ pub fn connect(install: bool) -> Result<String> {
     Ok(format!("Codex CLI · {auth}\n{status}"))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use serde_json::json;

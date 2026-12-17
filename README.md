@@ -6,7 +6,7 @@
 
 ## Windows x64
 
-v1.8.0의 Windows 빌드는 실행 환경 확인용입니다. [릴리스](https://github.com/codingpalette/Ieorok/releases)에서 Windows x64 ZIP을 내려받아 모두 추출한 뒤 Ieorok.exe를 실행하세요. 노트 편집 기능은 다음 버전에 추가됩니다. 데이터는 %LOCALAPPDATA%\Ieorok에 보관하며 Mac과 동기화하지 않습니다.
+Windows 10/11 x64용 노트 베타입니다. [릴리스](https://github.com/codingpalette/Ieorok/releases)에서 Windows x64 ZIP을 내려받아 모두 추출한 뒤 Ieorok.exe를 실행하세요. Ctrl+N으로 노트 작성, Ctrl+F로 검색, Ctrl+E로 Markdown 내보내기, Ctrl+Shift+B로 백업이 가능합니다. 영상과 AI는 Mac에서만 지원합니다. 데이터는 %LOCALAPPDATA%\Ieorok에 보관하며 Mac과 동기화하지 않습니다.
 
 ## Mac 설치와 업데이트
 
