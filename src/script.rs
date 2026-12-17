@@ -107,9 +107,7 @@ pub fn merge(cues: &mut Vec<Cue>, incoming: Vec<Cue>) -> usize {
 }
 
 pub fn folder() -> PathBuf {
-    std::env::home_dir()
-        .expect("Home directory")
-        .join("Library/Application Support/Ieorok")
+    crate::platform::data_dir()
 }
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {

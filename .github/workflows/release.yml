@@ -1,4 +1,4 @@
-name: macOS DMG release
+name: macOS and Windows release
 
 on:
   push:
@@ -17,7 +17,12 @@ permissions:
 concurrency: release-${{ inputs.tag || github.ref_name }}
 
 jobs:
+  windows:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows.yml
   release:
+    needs: windows
     environment: ieorok-releases
     runs-on: macos-26
     timeout-minutes: 60
@@ -70,11 +75,18 @@ jobs:
               exit 1
             fi
           fi
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-x64
+          path: target/dist
+      - name: Verify Windows download
+        working-directory: target/dist
+        run: shasum -a 256 -c "Ieorok-${RELEASE_TAG#v}-Windows-x64.zip.sha256"
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           asset="target/dist/Ieorok-${RELEASE_TAG#v}-macOS-arm64.dmg"
-          gh release create "$RELEASE_TAG" "$asset" "$asset.sha256" target/dist/appcast.xml \
+          gh release create "$RELEASE_TAG" "$asset" "$asset.sha256" target/dist/appcast.xml target/dist/*Windows-x64* \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "이어록 $RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md"

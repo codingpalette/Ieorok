@@ -4,7 +4,11 @@
 
 **[최신 버전 다운로드](https://github.com/codingpalette/Ieorok/releases/latest)** · [사용 설명서](DESKTOP.md) · [변경 이력](CHANGELOG.md) · [버전 관리와 배포](RELEASING.md)
 
-## 설치와 업데이트
+## Windows x64
+
+v1.8.0의 Windows 빌드는 실행 환경 확인용입니다. [릴리스](https://github.com/codingpalette/Ieorok/releases)에서 Windows x64 ZIP을 내려받아 모두 추출한 뒤 Ieorok.exe를 실행하세요. 노트 편집 기능은 다음 버전에 추가됩니다. 데이터는 %LOCALAPPDATA%\Ieorok에 보관하며 Mac과 동기화하지 않습니다.
+
+## Mac 설치와 업데이트
 
 **v1.6.0 이하에서 올릴 때는 이번에 한 번 DMG를 직접 설치하세요.** v1.7.0부터는 설치한 앱에서 다음 버전을 받을 수 있습니다.
 

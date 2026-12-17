@@ -1,4 +1,13 @@
 fn main() {
+    let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
+    match os.as_str() {
+        "macos" => build_mac(),
+        "windows" => {}
+        _ => panic!("Ieorok supports macOS and Windows"),
+    }
+}
+
+fn build_mac() {
     println!("cargo:rerun-if-changed=src/player.m");
     cc::Build::new()
         .file("src/player.m")

@@ -1,0 +1,54 @@
+name: Windows x64
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'Cargo.*', 'build.rs', 'scripts/**', 'tests/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: "1.96.1"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "32"
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: deps
+        with:
+          path: |
+            ~/.cargo/registry
+            target/release
+          key: ieorok-win64-v1-${{ hashFiles('Cargo.toml') }}
+          restore-keys: ieorok-win64-v1-
+      - name: Compile Windows executable
+        run: cargo build --locked --release
+      - name: Save dependencies
+        if: always() && steps.deps.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            ~/.cargo/registry
+            target/release
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Run Windows tests
+        run: cargo test --locked --release
+      - name: Launch and package Windows app
+        run: ./scripts/windows.ps1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: windows-x64
+          path: target/dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
