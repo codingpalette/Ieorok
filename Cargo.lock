@@ -2972,7 +2972,7 @@ dependencies = [
 
 [[package]]
 name = "ieorok"
-version = "1.10.0"
+version = "1.11.0"
 dependencies = [
  "async-io",
  "axum",
@@ -2984,6 +2984,7 @@ dependencies = [
  "gpui-component-assets",
  "libc",
  "raw-window-handle",
+ "ring",
  "rmcp",
  "rusqlite",
  "schemars",

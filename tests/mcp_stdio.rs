@@ -1,8 +1,18 @@
-#![cfg(unix)]
+#[cfg(unix)]
+use std::os::unix::net::UnixListener;
+#[cfg(windows)]
+#[path = "../src/mcp/local.rs"]
+mod local;
+#[cfg(windows)]
+mod script {
+    pub fn write_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+        std::fs::write(path, data)
+    }
+}
+
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixListener,
     process::{Command, Stdio},
     sync::mpsc,
     time::Duration,
@@ -10,10 +20,14 @@ use std::{
 
 #[test]
 fn stdio_discovers_tools_and_exchanges_a_scene_only_while_sharing() {
+    #[cfg(windows)]
+    let home = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
     let home = tempfile::tempdir_in("/tmp").unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_ieorok"))
         .arg("--mcp")
         .env("HOME", home.path())
+        .env("LOCALAPPDATA", home.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -95,8 +109,14 @@ fn stdio_discovers_tools_and_exchanges_a_scene_only_while_sharing() {
             .contains("MCP 연결")
     );
     // Exercise both directions using the shipped executable and a fixture editor.
+    #[cfg(windows)]
+    let dir = home.path().join("Ieorok/IPC");
+    #[cfg(unix)]
     let dir = home.path().join(".ieorok");
-    std::fs::create_dir(&dir).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    #[cfg(windows)]
+    let (listener, key) = local::listen(&dir).unwrap();
+    #[cfg(unix)]
     let listener = UnixListener::bind(dir.join("editor.sock")).unwrap();
     let editor = std::thread::spawn(move || {
         for (expected, content) in [
@@ -112,7 +132,16 @@ fn stdio_discovers_tools_and_exchanges_a_scene_only_while_sharing() {
                 json!([{"type":"text","text":"검토 대기"}]),
             ),
         ] {
+            #[cfg(unix)]
             let (mut socket, _) = listener.accept().unwrap();
+            #[cfg(windows)]
+            let mut socket = futures_lite::future::block_on(async {
+                let (mut client, _) = listener.accept().await.unwrap();
+                local::authenticate(&mut client, &key).await.unwrap();
+                let socket = client.into_inner().unwrap();
+                socket.set_nonblocking(false).unwrap();
+                socket
+            });
             let input: Value = serde_json::from_reader(&socket).unwrap();
             assert_eq!(input, expected);
             serde_json::to_writer(&mut socket, &json!({"content":content,"isError":false}))

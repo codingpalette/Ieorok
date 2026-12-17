@@ -16,6 +16,13 @@ pub enum Provider {
     Grok(String, String),
 }
 impl Provider {
+    pub fn initial() -> Self {
+        if cfg!(windows) {
+            Self::Codex
+        } else {
+            Self::Mac
+        }
+    }
     pub fn label(&self) -> String {
         match self {
             Self::Mac => "Mac AI".into(),

@@ -34,6 +34,10 @@ fn address(line: &str) -> Option<String> {
 
 impl Tunnel {
     pub fn start(port: u16) -> Result<Self, &'static str> {
+        #[cfg(windows)]
+        let bin = crate::platform::executable("cloudflared.exe")
+            .ok_or("cloudflared.exe를 PATH에 추가하세요.")?;
+        #[cfg(unix)]
         let bin = [
             "/opt/homebrew/bin/cloudflared",
             "/usr/local/bin/cloudflared",
@@ -42,12 +46,13 @@ impl Tunnel {
         .map(Path::new)
         .find(|p| p.is_file())
         .ok_or("cloudflared 설치가 필요해요. 터미널에서 brew install cloudflared를 실행하세요.")?;
-        Self::launch(bin, port)
+        Self::launch(&bin, port)
     }
     fn launch(bin: &Path, port: u16) -> Result<Self, &'static str> {
         let host = format!("127.0.0.1:{port}");
         // The shell waits for EOF from this app, even after a crash. Arguments
         // are positional parameters and are never evaluated as shell source.
+        #[cfg(unix)]
         let guard = r#"
             "$@" </dev/null &
             child=$!
@@ -56,9 +61,19 @@ impl Tunnel {
             kill -KILL "$child" 2>/dev/null
             wait "$child" 2>/dev/null
         "#;
-        let mut child = Command::new("/bin/sh")
+        #[cfg(windows)]
+        let mut command = crate::platform::command(bin);
+        #[cfg(unix)]
+        let mut command = Command::new("/bin/sh");
+        #[cfg(unix)]
+        command
             .args(["-c", guard, "ieorok-tunnel"])
             .arg(bin)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", "/var/empty")
+            .current_dir("/");
+        let mut child = command
             .args([
                 "tunnel",
                 "--no-autoupdate",
@@ -67,10 +82,6 @@ impl Tunnel {
                 "--http-host-header",
                 &host,
             ])
-            .env_clear()
-            .env("PATH", "/usr/bin:/bin")
-            .env("HOME", "/var/empty")
-            .current_dir("/")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -110,6 +121,8 @@ impl Tunnel {
 impl Drop for Tunnel {
     fn drop(&mut self) {
         drop(self.child.stdin.take());
+        #[cfg(windows)]
+        let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }

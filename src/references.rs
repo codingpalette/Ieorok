@@ -101,6 +101,10 @@ fn excerpt(lines: &[String]) -> String {
 }
 
 fn fetch(url: &str, stop: &AtomicBool) -> Result<(String, String)> {
+    #[cfg(windows)]
+    let binary = crate::platform::executable("yt-dlp.exe")
+        .ok_or("yt-dlp.exe를 PATH에 추가하거나 자막을 붙여넣으세요.")?;
+    #[cfg(unix)]
     let binary = ["/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"]
         .into_iter()
         .find(|path| Path::new(path).is_file())
@@ -108,7 +112,11 @@ fn fetch(url: &str, stop: &AtomicBool) -> Result<(String, String)> {
     let dir = tempfile::tempdir().map_err(|_| "자막 임시 폴더를 만들 수 없어요.")?;
     let title = dir.path().join("title");
     let out = fs::File::create(&title).map_err(|_| "제목을 저장할 수 없어요.")?;
-    let mut child = Command::new(binary)
+    #[cfg(windows)]
+    let mut proc = crate::platform::command(&binary);
+    #[cfg(unix)]
+    let mut proc = Command::new(binary);
+    let mut child = proc
         .current_dir(dir.path())
         .args([
             "--ignore-config",

@@ -51,7 +51,7 @@ pub fn install(cx: &mut App) {
                 MenuItem::action("Markdown 내보내기…", ExportText),
                 MenuItem::Separator,
                 MenuItem::action("보관함 백업…", Backup),
-                MenuItem::action("Finder에서 보관함 보기", RevealLibrary),
+                MenuItem::action("보관함 위치 보기", RevealLibrary),
             ],
         },
         Menu {
@@ -132,7 +132,7 @@ pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
         _ = w.prompt(
             PromptLevel::Info,
             "이어록 단축키",
-           Some(crate::platform::shortcut(keys,"Ctrl+N   새 노트     Ctrl+F   검색\nCtrl+O   영상 열기     Ctrl+1   노트 목록\nCtrl+K   재생 및 정지     Ctrl+Enter   대사 입력 및 확정\nCtrl+Alt+← / →   3초 이동\nCtrl+S   저장     Ctrl+E   Markdown 내보내기\nCtrl+Shift+B   보관함 백업     Ctrl+/   단축키 보기")),
+           Some(crate::platform::shortcut(keys,"Ctrl+N   새 노트     Ctrl+F   검색\nCtrl+O   영상 열기     Ctrl+1   노트 목록\nCtrl+K   재생 및 정지     Ctrl+Enter   대사 입력 및 확정\nCtrl+Alt+← / →   3초 이동\nCtrl+J   AI 열기\nCtrl+S   저장     Ctrl+E   Markdown 내보내기\nCtrl+Shift+B   보관함 백업     Ctrl+/   단축키 보기")),
             &["확인"],
             cx,
         );

@@ -24,7 +24,7 @@ fn storage_is_per_user() {
 }
 
 pub const VIDEO: bool = true;
-pub const AI: bool = cfg!(target_os = "macos");
+pub const AI: bool = true;
 
 pub fn shortcut(mac: &'static str, win: &'static str) -> &'static str {
     if cfg!(windows) { win } else { mac }
@@ -36,6 +36,13 @@ pub fn command(path: &std::path::Path) -> std::process::Command {
     let mut command = std::process::Command::new(path);
     command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     command
+}
+#[cfg(windows)]
+pub fn executable(name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
 }
 pub fn curl() -> std::process::Command {
     #[cfg(unix)]

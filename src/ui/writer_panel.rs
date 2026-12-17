@@ -243,7 +243,9 @@ impl Studio {
                         ),
                     )
                     .child(Input::new(&p.notes).h(px(65.)).w_full());
-                let guide = hint("Grok Bot 열기를 사용하면 ⌘ V로 장면을 붙여넣고 직접 보내세요.");
+                let guide = hint(
+                    "Grok Bot 열기를 사용하면 붙여넣기 단축키로 장면을 붙여넣고 직접 보내세요.",
+                );
                 let nav = row()
                     .flex_shrink_0()
                     .gap_2()
@@ -367,7 +369,7 @@ impl Studio {
                         .map(|(i, b)| (Some(i), b.name.as_str())),
                 );
                 body =
-                    body.child(hint("이 Mac에서 마지막으로 선택한 Bot을 기억해요."))
+                    body.child(hint("이 기기에서 마지막으로 선택한 Bot을 기억해요."))
                         .children(items.enumerate().map(|(key, (index, name))| {
                             let active = p.bots.selected == index;
                             let pick = row()

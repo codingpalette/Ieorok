@@ -66,7 +66,7 @@ impl Studio {
                 let command = std::env::current_exe()
                     .unwrap_or_default()
                     .to_string_lossy()
-                    .replace('\'', r"'\''");
+                    .replace('\'', if cfg!(windows) { "''" } else { r"'\''" });
                 let title_line = if active {
                     "이 영상 공유 중"
                 } else {
@@ -91,7 +91,7 @@ impl Studio {
                     )
                     .child(help(detail));
                 body=body.child(card)
-                    .child(help("공유를 켜면 이 Mac의 같은 사용자로 실행한 프로그램이 영상 장면, 대사, 요청 사항과 적용한 참고 자료를 읽고 재생 위치를 옮길 수 있어요."))
+                    .child(help("공유를 켜면 이 기기의 같은 사용자로 실행한 프로그램이 영상 장면, 대사, 요청 사항과 적용한 참고 자료를 읽고 재생 위치를 옮길 수 있어요."))
                     .child(help("추천과 초안은 검토 후 선택한 문장만 추가돼요. 영상을 바꾸거나 상단의 ‘MCP 공유 중’을 누르면 공유가 끝나요."))
                     .child(bold().child("Codex에서 사용하기"));
                 if active {
@@ -388,7 +388,9 @@ impl Studio {
                     options.push(reviewer.clone());
                 }
                 for (i, option) in options.into_iter().enumerate() {
-                    if option.as_ref() == Some(id) {
+                    if (cfg!(windows) && option == Some(Provider::Mac))
+                        || option.as_ref() == Some(id)
+                    {
                         continue;
                     }
                     let active = &option == reviewer;
@@ -433,7 +435,7 @@ impl Studio {
                         .child(bold().child("검토 지시"))
                         .child(Input::new(handoff).h(px(78.)).w_full());
                 }
-                body=body.child(help("프로필은 이 Mac에 저장돼요. 그록봇은 Bot별로 루틴 연결이 필요하고, Mac AI와 Codex는 모든 영상에서 각자 같은 프로필을 사용해요."));
+                body=body.child(help("프로필은 이 기기에 저장돼요. 그록봇은 Bot별로 루틴 연결이 필요하고, Codex는 모든 영상에서 각자 같은 프로필을 사용해요."));
                 footer = footer
                     .child(
                         button("reset-profile", "기본값 복원", false)
@@ -449,9 +451,9 @@ impl Studio {
             Page::Setup { url, key } => {
                 title = "자동 추천 설정";
                 body=body.child(bold().child(format!("사용 중  ·  {}",self.engine_name(p))))
-                    .child(help("Mac AI는 Apple Intelligence로 이 기기에서 처리해요. macOS 27부터 이미지를 직접 분석하고, 26에서는 인식한 글자와 장면 분류를 활용해요."))
+                    .when(cfg!(target_os="macos"), |d| d.child(help("Mac AI는 Apple Intelligence로 이 기기에서 처리해요. macOS 27부터 이미지를 직접 분석하고, 26에서는 인식한 글자와 장면 분류를 활용해요.")))
                     .child(bold().child("Codex CLI"))
-                    .child(help("이 Mac에 로그인한 Codex로 캡처와 요청문 또는 자막 표본을 보내요. Codex 사용량이 차감될 수 있어요."))
+                    .child(help("이 기기에 로그인한 Codex로 캡처와 요청문 또는 자막 표본을 보내요. Codex 사용량이 차감될 수 있어요."))
                     .child(button("select-codex","Codex 사용",false).flex_shrink_0().on_click(cx.listener(|s,_,w,cx|s.choose_codex(w,cx))))
                     .child(bold().child(format!("그록봇 루틴  ·  {}",p.bots.label())))
                     .child(button("remote-start",if self.gateway.is_some(){"원격 MCP 서버 종료"}else{"원격 MCP 서버 시작"},false)
@@ -497,7 +499,7 @@ impl Studio {
                             .child(button("start-tunnel","Cloudflare 임시 HTTPS 시작",false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|s.toggle_tunnel(cx))));
                     }
                 } else {
-                    body=body.child(help("기본 루틴은 Bot의 Mac 파일 접근 권한이 필요해요. 원격 방식은 위 서버를 켜고 HTTPS로 연결하세요."));
+                    body=body.child(help("기본 루틴은 Bot의 로컬 파일 접근 권한이 필요해요. 원격 방식은 위 서버를 켜고 HTTPS로 연결하세요."));
                 }
                 body=body
                     .child(button("copy-guide","루틴 설정문 복사",false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|{
@@ -508,11 +510,13 @@ impl Studio {
                     .child(Input::new(url).w_full()).child(Input::new(key).w_full())
                     .child(help("키는 앱을 종료할 때까지 메모리에만 보관해요. 자동 요청 시 해당 루틴이 요청문과 캡처 이미지를 읽을 수 있어요. 실제 수신 Bot은 웹훅 주소로 결정돼요."));
                 footer = footer
-                    .child(
-                        button("mac-ai", "Mac AI 사용", false)
-                            .flex_1()
-                            .on_click(cx.listener(|s, _, w, cx| s.set_engine(false, w, cx))),
-                    )
+                    .when(cfg!(target_os = "macos"), |d| {
+                        d.child(
+                            button("mac-ai", "Mac AI 사용", false)
+                                .flex_1()
+                                .on_click(cx.listener(|s, _, w, cx| s.set_engine(false, w, cx))),
+                        )
+                    })
                     .child(
                         button(
                             "bot-ai",

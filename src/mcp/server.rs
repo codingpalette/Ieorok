@@ -8,7 +8,6 @@ use rmcp::{
 use std::{
     io::{self, Read, Write},
     net::Shutdown,
-    os::unix::net::UnixStream,
     time::Duration,
 };
 
@@ -16,8 +15,12 @@ pub(super) const REQUEST_LIMIT: u64 = 256 * 1024;
 const OFFLINE: &str =
     "이어록 노트의 MCP에서 읽기 공유를 켜거나 영상의 ‘MCP 연결 → 이 영상 공유 시작’을 눌러 주세요.";
 fn exchange(request: Request) -> Result<CallToolResult, String> {
+    #[cfg(windows)]
+    let mut socket = local::connect(&bridge::directory()).map_err(|_| OFFLINE)?;
+    #[cfg(unix)]
     let mut socket =
-        UnixStream::connect(bridge::directory().join("editor.sock")).map_err(|_| OFFLINE)?;
+        std::os::unix::net::UnixStream::connect(bridge::directory().join("editor.sock"))
+            .map_err(|_| OFFLINE)?;
     let send = || -> io::Result<CallToolResult> {
         socket.set_read_timeout(Some(Duration::from_secs(25)))?;
         socket.set_write_timeout(Some(Duration::from_secs(4)))?;

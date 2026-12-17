@@ -50,38 +50,6 @@ impl Panel {
 }
 
 impl Studio {
-    pub fn copy_current_frames(&mut self, cx: &mut Context<Self>) {
-        let Some(movie) = self.movie.clone() else {
-            return;
-        };
-        let times = writer::times(self.position, self.duration);
-        self.message = "장면을 캡처하고 있어요.".into();
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let (path, png) = cx
-                .background_executor()
-                .spawn(async move {
-                    let png = player::capture(&movie, times);
-                    (movie, png)
-                })
-                .await;
-            _ = this.update(cx, |s, cx| {
-                if s.movie.as_ref() != Some(&path) {
-                    return;
-                }
-                s.message = if let Some(bytes) = png {
-                    let image = Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
-                    cx.write_to_clipboard(ClipboardItem::new_image(&image));
-                    "장면 5컷을 복사했어요.".into()
-                } else {
-                    "장면 캡처에 실패했어요.".into()
-                };
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     pub fn close_assistant(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(panel) = self.assistant.take() {
             if let Some(image) = panel.image {
@@ -184,7 +152,7 @@ impl Studio {
             _watcher: watcher,
             _capture: task,
         });
-        self.message = "이전 대사 최대 10개 포함  ·  설정은 이 Mac에 저장".into();
+        self.message = "이전 대사 최대 10개 포함  ·  설정은 이 기기에 저장".into();
         cx.notify();
         true
     }
@@ -313,7 +281,8 @@ impl Studio {
                 Ok(url) => {
                     cx.write_to_clipboard(ClipboardItem::new_image(img));
                     cx.open_url(&url);
-                    p.status = "장면을 복사했어요. 선택한 Bot에 ⌘ V로 붙여넣어 주세요.".into();
+                    p.status =
+                        "장면을 복사했어요. 선택한 Bot에 붙여넣기 단축키로 붙여넣어 주세요.".into();
                 }
                 Err(e) => p.status = e.into(),
             }

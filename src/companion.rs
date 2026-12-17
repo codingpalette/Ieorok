@@ -90,7 +90,7 @@ impl Studio {
             let url = cx.new(|cx| InputState::new(w, cx).placeholder("HTTPS 웹훅 주소"));
             let key = cx.new(|cx| InputState::new(w, cx).masked(true).placeholder("웹훅 키"));
             e.ai = Some(Session {
-                lead: Provider::Mac,
+                lead: Provider::initial(),
                 reviewer: None,
                 ask,
                 selected: vec![],

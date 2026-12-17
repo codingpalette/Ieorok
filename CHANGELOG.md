@@ -1,5 +1,11 @@
 # 이어록 변경 이력
 
+## 1.11.0
+
+- Windows에서 Ctrl+J로 노트나 영상의 AI 패널을 열고 Codex CLI와 Grok Bot 루틴을 사용할 수 있습니다. AI 서비스 계정과 연결 설정은 별도입니다.
+- Windows 로컬 MCP를 지원합니다. 공유를 켠 동안에만 같은 Windows 사용자의 연결을 인증하고, 쓰기 권한과 영상 공유를 별도로 관리합니다.
+- Windows의 자막 가져오기와 임시 HTTPS 기능은 각각 PATH에 있는 yt-dlp.exe와 cloudflared.exe를 사용합니다.
+
 ## 1.10.0
 
 - Windows에서 로컬 영상 열기, 재생 속도 조절, 장면 이동과 타임코드 대사 편집을 지원합니다.

@@ -16,7 +16,10 @@ impl Studio {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let mut providers = vec![Provider::Mac, Provider::Codex];
+        let mut providers = vec![Provider::Codex];
+        if cfg!(target_os = "macos") {
+            providers.insert(0, Provider::Mac);
+        }
         let mut routes: Vec<_> = self.hooks.keys().cloned().collect();
         routes.sort();
         providers.extend(routes.into_iter().map(|(n, t)| Provider::Grok(n, t)));
@@ -70,7 +73,7 @@ impl Studio {
                 );
         } else if a.config {
             controls=controls.child(bold().child("그록봇 웹훅 루틴"))
-            .child(label(if self.gateway.is_some(){"원격 MCP가 켜져 있어요. 연결한 루틴에서 note 모드를 사용하세요."}else{"이 Mac의 Exchange 폴더를 읽을 수 있는 루틴을 연결하세요. 또는 원격 MCP를 켜고 HTTPS 프록시를 연결하세요."}))
+            .child(label(if self.gateway.is_some(){"원격 MCP가 켜져 있어요. 연결한 루틴에서 note 모드를 사용하세요."}else{"이 기기의 Exchange 폴더를 읽을 수 있는 루틴을 연결하세요. 또는 원격 MCP를 켜고 HTTPS 프록시를 연결하세요."}))
             .child(button("note-server",if self.gateway.is_some(){"원격 MCP 서버 종료"}else{"원격 MCP 서버 시작"},false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|s.toggle_gateway(cx))))
             .when_some(self.gateway.as_ref(),|bar,g|bar
                 .child(label(if g.connected(){"연결 테스트 성공".into()}else{format!("127.0.0.1:{}/mcp · HTTPS 연결 대기",g.port)}))

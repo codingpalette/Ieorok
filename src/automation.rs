@@ -143,7 +143,14 @@ impl Studio {
     }
 
     pub fn engine(&self, p: &Panel) -> Engine {
-        self.engines.get(&p.route()).cloned().unwrap_or(Engine::Mac)
+        self.engines
+            .get(&p.route())
+            .cloned()
+            .unwrap_or(if cfg!(windows) {
+                Engine::Codex
+            } else {
+                Engine::Mac
+            })
     }
 
     pub fn ai_page(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
@@ -333,7 +340,7 @@ impl Studio {
         let Some(p) = &mut self.assistant else { return };
         if codex::binary().is_none() {
             p.status =
-                "이 Mac에서 Codex CLI를 찾지 못했어요. 설치 후 codex login을 실행하세요.".into();
+                "이 기기에서 Codex CLI를 찾지 못했어요. 설치 후 codex login을 실행하세요.".into();
             cx.notify();
             return;
         }
@@ -346,7 +353,7 @@ impl Studio {
             self.engines
                 .retain(|_, e| !matches!(e,Engine::Bot(h) if h.remote.is_some()));
             if let Some(a) = self.session() {
-                a.lead = Provider::Mac;
+                a.lead = Provider::initial();
                 a.reviewer = None;
             }
             "원격 MCP 서버를 종료했어요. 연결 키가 만료됐어요.".to_string()

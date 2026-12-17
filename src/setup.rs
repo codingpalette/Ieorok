@@ -68,7 +68,13 @@ fn state(item: Option<&Value>, exe: &Path) -> Result<State> {
         return Ok(State::Ready);
     }
     if !path.is_absolute()
-        || !path.ends_with("Contents/MacOS/ieorok")
+        || if cfg!(windows) {
+            !path
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("Ieorok.exe"))
+        } else {
+            !path.ends_with("Contents/MacOS/ieorok")
+        }
         || !transport["env"].is_null()
         || !transport["cwd"].is_null()
         || !(transport["env_vars"].is_null() || transport["env_vars"] == serde_json::json!([]))

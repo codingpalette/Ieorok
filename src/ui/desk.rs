@@ -185,7 +185,7 @@ impl Studio {
             let active = self.sharing.is_some();
             pane=pane.child(column().px_5().py_3().gap_2().bg(rgb(PALE)).flex_shrink_0()
                 .child(bold().child("로컬 MCP  ·  노트 보관함"))
-                .child(label("공유 중에는 이 Mac의 같은 사용자로 실행된 앱에서 휴지통을 제외한 전체 노트를 검색하고 읽을 수 있어요. 영상 화면으로 가면 공유가 끝나요."))
+                .child(label("공유 중에는 이 기기의 같은 사용자로 실행된 앱에서 휴지통을 제외한 전체 노트를 검색하고 읽을 수 있어요. 영상 화면으로 가면 공유가 끝나요."))
                 .child(row().gap_2()
                     .child(button("share-toggle",if active{"공유 종료"}else{"읽기 공유 시작"},true).on_click(cx.listener(|s,_,w,cx|s.toggle_share(w,cx))))
                     .when(active,|bar|bar.child(button("write-toggle",if d.writable{"쓰기 중지"}else{"생성·수정 허용"},false)

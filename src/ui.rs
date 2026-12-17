@@ -114,12 +114,6 @@ impl Studio {
                     .text_color(rgb(MUTED))
                     .child(movie.unwrap_or_else(|| "롱폼 대사 편집기".into())),
             )
-            .when(self.duration > 0 && !platform::AI, |d| {
-                d.child(
-                    button("copy-scene", "장면 5컷 복사", false)
-                        .on_click(cx.listener(|s, _, _, cx| s.copy_current_frames(cx))),
-                )
-            })
             .when(self.duration > 0 && platform::AI, |d| {
                 d.child(
                     button(

@@ -8,16 +8,20 @@ use futures_lite::{AsyncReadExt, AsyncWriteExt, future};
 use gpui::{Context, Task, Timer, Window};
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::{Value, json};
-use std::{
-    fs, io,
-    os::unix::{
-        fs::{DirBuilderExt, FileTypeExt, PermissionsExt},
-        net::{UnixListener, UnixStream},
-    },
-    path::PathBuf,
-    time::Duration,
-};
+use std::{fs, io, path::PathBuf, time::Duration};
 
+#[cfg(windows)]
+use std::net::TcpStream as Stream;
+#[cfg(unix)]
+use std::os::unix::{
+    fs::{DirBuilderExt, FileTypeExt, PermissionsExt},
+    net::{UnixListener, UnixStream as Stream},
+};
+#[cfg(windows)]
+pub(super) fn directory() -> PathBuf {
+    crate::platform::data_dir().join("IPC")
+}
+#[cfg(unix)]
 pub(super) fn directory() -> PathBuf {
     std::env::home_dir()
         .expect("Home directory")
@@ -34,11 +38,14 @@ pub struct Sharing {
 
 impl Drop for Sharing {
     fn drop(&mut self) {
+        #[cfg(unix)]
         let _ = fs::remove_file(directory().join("editor.sock"));
+        #[cfg(windows)]
+        let _ = fs::remove_file(directory().join("session"));
     }
 }
 
-// A private per-user socket, never a TCP listener. Only one GUI owns it.
+// Only one GUI owns the per-user endpoint.
 // A leftover socket after a crash may be replaced only while holding the lock.
 struct SocketLock(fs::File);
 impl Drop for SocketLock {
@@ -47,6 +54,19 @@ impl Drop for SocketLock {
         let _ = self.0.unlock();
     }
 }
+#[cfg(windows)]
+fn bind(dir: PathBuf) -> io::Result<(SocketLock, Async<std::net::TcpListener>, [u8; 32])> {
+    fs::create_dir_all(&dir)?;
+    let file = fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join("lock"))?;
+    file.try_lock()?;
+    let (listener, key) = local::listen(&dir)?;
+    Ok((SocketLock(file), listener, key))
+}
+#[cfg(unix)]
 fn bind(dir: PathBuf) -> io::Result<(SocketLock, Async<UnixListener>)> {
     fs::DirBuilder::new()
         .mode(0o700)
@@ -95,7 +115,7 @@ impl Reply {
     }
 }
 
-async fn read_request(socket: &mut Async<UnixStream>) -> Result<Request, String> {
+async fn read_request(socket: &mut Async<Stream>) -> Result<Request, String> {
     let mut buf = Vec::new();
     socket
         .take(server::REQUEST_LIMIT + 1)
@@ -148,27 +168,40 @@ impl Studio {
         {
             return;
         }
-        let (lock, listener) = match bind(directory()) {
+        let bound = match bind(directory()) {
             Ok(pair) => pair,
             Err(_) => {
                 if let Some(d) = &mut self.desk {
-                    d.error = "다른 이어록의 공유 상태와 ~/.ieorok 권한을 확인하세요.".into();
+                    d.error = "다른 이어록의 공유 상태와 로컬 공유 폴더 권한을 확인하세요.".into();
                 }
                 if let Some(p) = &mut self.assistant {
-                    p.status = "다른 이어록의 공유 상태와 ~/.ieorok 폴더 권한을 확인하세요.".into();
+                    p.status = "다른 이어록의 공유 상태와 로컬 공유 폴더 권한을 확인하세요.".into();
                 }
                 cx.notify();
                 return;
             }
         };
+        #[cfg(unix)]
+        let (lock, listener) = bound;
+        #[cfg(windows)]
+        let (lock, listener, key) = bound;
         let id = Uuid::new_v4().to_string();
         let expected = id.clone();
         let task = cx.spawn_in(w, async move |this, cx| {
             while let Ok((mut stream, _)) = listener.accept().await {
-                let req = future::race(read_request(&mut stream), async {
-                    Timer::after(Duration::from_secs(3)).await;
-                    Err("요청 시간 초과".into())
-                })
+                let req = future::race(
+                    async {
+                        #[cfg(windows)]
+                        local::authenticate(&mut stream, &key)
+                            .await
+                            .map_err(|_| "인증 실패".to_owned())?;
+                        read_request(&mut stream).await
+                    },
+                    async {
+                        Timer::after(Duration::from_secs(3)).await;
+                        Err("요청 시간 초과".into())
+                    },
+                )
                 .await;
                 let answer = match req {
                     Ok(req) => match this.update_in(cx, |s, w, cx| {
@@ -411,7 +444,7 @@ impl Studio {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     #[test]
