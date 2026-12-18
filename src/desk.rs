@@ -4,6 +4,7 @@ use crate::tree::{Destination, Tree};
 use std::collections::HashSet;
 
 pub struct Editor {
+    pub images: crate::attachments::Images,
     pub ai: Option<crate::companion::Session>,
     pub note: Note,
     pub cues: Vec<Cue>,
@@ -83,6 +84,7 @@ impl Desk {
         next.body = body.to_string();
         self.db.update(&mut next)?;
         let retag = crate::search::tags(&next.body) != crate::search::tags(&e.note.body);
+        self.db.load_images(&next.body, &mut e.images);
         e.note = next;
         if retag {
             self.tags = self.db.tag_counts()?;
@@ -334,6 +336,7 @@ impl Studio {
             vec![]
         };
         d.editor = Some(Editor {
+            images: d.db.images(&note.body),
             ai: None,
             cues,
             note,
@@ -509,12 +512,16 @@ impl Studio {
             return;
         };
         let text = e.body.read(cx).value().to_string();
+        let files = e.images.clone();
         let answer = cx.prompt_for_new_path(&std::env::home_dir().unwrap(), Some("노트.md"));
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(path))) = answer.await {
                 let ok = path
                     .extension()
                     .is_some_and(|s| s == "md" || s == "markdown")
+                    && path
+                        .parent()
+                        .is_some_and(|dir| crate::attachments::save_files(dir, &files).is_ok())
                     && write_atomic(&path, text.as_bytes()).is_ok();
                 let _ = this.update(cx, |s, cx| {
                     if let Some(d) = &mut s.desk {

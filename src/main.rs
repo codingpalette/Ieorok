@@ -2,6 +2,7 @@
 
 mod ai;
 mod assistant;
+mod attachments;
 mod automation;
 mod bots;
 mod codex;
@@ -526,7 +527,9 @@ impl Studio {
             key.modifiers.platform
         };
         if self.desk.is_some() {
-            if self.live_key(key, window, cx) {
+            if (key.key == "v" && cmd && !key.modifiers.shift && self.paste_image(window, cx))
+                || self.live_key(key, window, cx)
+            {
                 cx.stop_propagation();
                 window.prevent_default();
                 return;

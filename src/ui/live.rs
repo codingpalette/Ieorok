@@ -13,6 +13,7 @@ impl Studio {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let src = e.body.read(cx).value();
+        let readonly = e.preview || e.note.trashed;
         let mut list = column()
             .id("live-editor")
             .size_full()
@@ -45,7 +46,7 @@ impl Studio {
                         .rounded(px(5.))
                         .border_1()
                         .border_color(rgb(ACCENT))
-                        .cursor_pointer()
+                        .when(!readonly, |v| v.cursor_pointer())
                         .hover(|x| x.bg(rgb(SELECTED)))
                         .when(done, |x| {
                             x.bg(rgb(ACCENT))
@@ -54,7 +55,9 @@ impl Studio {
                         })
                         .on_click(cx.listener(move |s, _, w, cx| {
                             cx.stop_propagation();
-                            s.check_task(start, w, cx)
+                            if !readonly {
+                                s.check_task(start, w, cx)
+                            }
                         })),
                 );
             }
@@ -75,7 +78,92 @@ impl Studio {
                     .min_w_0()
                     .whitespace_normal()
                     .when(checked, |d| d.line_through().text_color(rgb(MUTED)));
-                if content.is_empty() && src.is_empty() {
+                if let Some(name) = crate::attachments::reference(content) {
+                    if let Some(photo) = e.images.get(name) {
+                        body = body.py_2().child(
+                            gpui::img(photo.clone())
+                                .object_fit(gpui::ObjectFit::Contain)
+                                .w_full()
+                                .h(px(230.)),
+                        );
+                    } else {
+                        body = body
+                            .text_color(rgb(MUTED))
+                            .child("첨부 이미지를 찾을 수 없어요.")
+                    }
+                } else if let Some((lang, code)) = crate::attachments::code(content) {
+                    let copy = code.to_owned();
+                    body = body
+                        .my_1()
+                        .rounded_lg()
+                        .p_3()
+                        .bg(rgb(SUBTLE))
+                        .child(
+                            row()
+                                .justify_between()
+                                .text_size(px(13.))
+                                .text_color(rgb(MUTED))
+                                .child(if lang.is_empty() {
+                                    "코드".to_owned()
+                                } else {
+                                    lang.to_owned()
+                                })
+                                .child(
+                                    div()
+                                        .id(("copy-code", ix))
+                                        .cursor_pointer()
+                                        .text_color(rgb(ACCENT))
+                                        .child("복사")
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            cx.stop_propagation();
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                copy.clone(),
+                                            ));
+                                            if let Some(d) = &mut s.desk {
+                                                d.error = "코드를 복사했어요.".into();
+                                                cx.notify()
+                                            }
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .font_family(if cfg!(windows) { "Consolas" } else { "Menlo" })
+                                .text_size(px(14.))
+                                .child(code.to_owned()),
+                        );
+                } else if content
+                    .lines()
+                    .nth(1)
+                    .is_some_and(crate::attachments::divider)
+                {
+                    let mut grid = column()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .my_2();
+                    for (i, line) in content.lines().enumerate().filter(|(i, _)| *i != 1) {
+                        let mut cells = row()
+                            .w_full()
+                            .when(i == 0, |v| {
+                                v.bg(rgb(SUBTLE)).font_weight(FontWeight::SEMIBOLD)
+                            })
+                            .when(i > 0, |v| v.border_t_1().border_color(rgb(BORDER)));
+                        for (j, cell) in line.trim().trim_matches('|').split('|').enumerate() {
+                            cells = cells.child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .px_2()
+                                    .py_1()
+                                    .when(j > 0, |v| v.border_l_1().border_color(rgb(BORDER)))
+                                    .child(cell.trim().to_owned()),
+                            );
+                        }
+                        grid = grid.child(cells);
+                    }
+                    body = body.child(grid);
+                } else if content.is_empty() && src.is_empty() {
                     body = body.text_color(rgb(MUTED)).child("여기에 글을 써 보세요…");
                 } else if content.trim() == "---" {
                     body = body.h(px(1.)).bg(rgb(BORDER));

@@ -58,7 +58,8 @@ impl Store {
         let db = crate::library::open(root).map_err(|_| "보관함을 열 수 없어요.")?;
         // Additive side table keeps existing note IDs, legacy libraries and MCP readers intact.
         db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS note_parents(
+            "CREATE TABLE IF NOT EXISTS note_images(name TEXT PRIMARY KEY NOT NULL,png BLOB NOT NULL);
+            CREATE TABLE IF NOT EXISTS note_parents(
             child TEXT PRIMARY KEY NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
             parent TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
             CHECK(child <> parent));

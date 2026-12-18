@@ -482,7 +482,13 @@ impl Studio {
                             .line_height(px(40.))
                             .child(name(&e.note.title)),
                     )
-                    .child(
+                    .child(if e.note.body.contains("![사진](ieorok-") {
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .child(self.live_view(e, w, cx))
+                            .into_any_element()
+                    } else {
                         div()
                             .id("read-note")
                             .text_size(px(16.))
@@ -493,8 +499,9 @@ impl Studio {
                             .child(
                                 TextView::markdown("md-preview", e.note.body.clone(), w, cx)
                                     .selectable(true),
-                            ),
-                    );
+                            )
+                            .into_any_element()
+                    });
             } else {
                 page = page
                     .child(

@@ -28,7 +28,30 @@ pub fn blocks(s: &str) -> Vec<Range<usize>> {
         }
         start = end + 1;
     }
-    out
+    let mut grouped = Vec::new();
+    let mut it = out.into_iter().peekable();
+    while let Some(mut r) = it.next() {
+        let n = crate::attachments::table_count(&s[r.clone()]);
+        if n > 1
+            && !s[r.clone()].contains('\n')
+            && task(&s[r.clone()]).is_none()
+            && it.peek().is_some_and(|next| {
+                crate::attachments::divider(&s[next.clone()])
+                    && crate::attachments::table_count(&s[next.clone()]) == n
+            })
+        {
+            r.end = it.next().unwrap().end;
+            while let Some(next) = it.next_if(|r| {
+                !s[r.clone()].contains('\n')
+                    && task(&s[r.clone()]).is_none()
+                    && crate::attachments::table_count(&s[r.clone()]) == n
+            }) {
+                r.end = next.end
+            }
+        }
+        grouped.push(r);
+    }
+    grouped
 }
 
 pub fn task(line: &str) -> Option<(usize, bool)> {
@@ -159,7 +182,9 @@ impl Studio {
             let split = text.contains('\n') && blocks(&text).len() > 1;
             line.range.end = start + edited.len();
             replace(&e.body, r, edited, w, cx);
-            if expanded.is_some() || split {
+            let merged = edited.contains('|') || edited.contains("~~~") || edited.contains("```");
+            let regroup = merged && !blocks(&e.body.read(cx).value()).contains(&line.range);
+            if expanded.is_some() || split || regroup {
                 let at = start
                     + if expanded.is_some() {
                         edited.len()

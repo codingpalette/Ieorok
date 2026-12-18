@@ -35,6 +35,11 @@ const MENU: &[(&str, &str, &str)] = &[
     ("번호 목록", "번호목록 number", "1. "),
     ("인용문", "인용문 quote", "> "),
     ("구분선", "구분선 divider", "---\n"),
+    (
+        "표",
+        "표 table",
+        "| 항목 | 내용 |\n| --- | --- |\n| 예시 | 값 |\n",
+    ),
     ("코드 블록", "코드블록 code", "~~~\n\n~~~\n"),
     ("하위 노트", "하위노트 child", ""),
     ("노트 연결", "노트연결 링크 연결 link", "/연결 "),
@@ -113,6 +118,7 @@ impl Studio {
             "하위 노트" => self.new_child(w, cx),
             "영상 열기" => self.choose(false, w, cx),
             "AI 글쓰기" => self.toggle_companion(w, cx),
+            "표" => self.edit_line(start + 2, w, cx),
             "코드 블록" => self.edit_line(start + 4, w, cx),
             _ => self.edit_line(start + insert.len(), w, cx),
         }
