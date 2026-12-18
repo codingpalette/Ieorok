@@ -247,7 +247,7 @@ impl Studio {
                                     .px_2()
                                     .rounded_md()
                                     .truncate()
-                                    .bg(rgb(if selected { PALE } else { 0xf6f5f3 }))
+                                    .bg(rgb(if selected { PALE } else { SUBTLE }))
                                     .child(format!(
                                         "{}  {}",
                                         if selected { "✓" } else { "＋" },

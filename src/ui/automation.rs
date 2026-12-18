@@ -213,7 +213,7 @@ impl Studio {
                                 .gap_2()
                                 .rounded_md()
                                 .p_3()
-                                .bg(rgb(if on { PALE } else { 0xf5f4f2 }))
+                                .bg(rgb(if on { PALE } else { SUBTLE }))
                                 .child(
                                     time(ms)
                                         .id(("jump", i))
@@ -303,7 +303,7 @@ impl Studio {
                             .rounded_lg()
                             .gap_2()
                             .p_3()
-                            .bg(rgb(if r.enabled { PALE } else { 0xf5f4f2 }))
+                            .bg(rgb(if r.enabled { PALE } else { SUBTLE }))
                             .child(
                                 row()
                                     .gap_2()

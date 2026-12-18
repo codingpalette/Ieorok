@@ -44,4 +44,5 @@ $remove = Start-Process "$folder/unins000.exe" -ArgumentList "/VERYSILENT /SUPPR
 if ($remove.ExitCode -ne 0 -or (Test-Path "$folder/Ieorok.exe")) { throw "Uninstall failed" }
 if ((Get-FileHash $db).Hash -ne $before) { throw "Notes changed during uninstall" }
 $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $(Split-Path $installer -Leaf)" | Set-Content "$installer.sha256" -Encoding ascii
+# macOS shasum treats the CR in a Windows line ending as part of the filename.
+"$hash  $(Split-Path $installer -Leaf)`n" | Set-Content "$installer.sha256" -Encoding ascii -NoNewline

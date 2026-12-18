@@ -381,6 +381,7 @@ impl Studio {
                                 .text_color(rgb(ACCENT))
                                 .cursor_pointer()
                                 .flex_shrink_0()
+                                .hover(|d| d.bg(rgb(SELECTED)))
                                 .child(tag.clone())
                                 .on_click(cx.listener(move |s, _, w, cx| s.find_tag(&tag, w, cx)))
                         }))
@@ -406,7 +407,7 @@ impl Studio {
                         .justify_center()
                         .gap_3()
                         .child(
-                            div().text_color(rgb(0xc9c3bf)).child(
+                            div().text_color(rgb(0xb4bbce)).child(
                                 if d.scope == Scope::Trash {
                                     icon(IconName::Delete)
                                 } else if d.scope == Scope::Videos {
@@ -484,7 +485,7 @@ impl Studio {
                     .text_right()
                     .px_5()
                     .py_3()
-                    .when(self.dirty, |x| x.text_color(rgb(0xbd3e48))),
+                    .when(self.dirty, |x| x.text_color(rgb(DANGER))),
             ),
         )
     }

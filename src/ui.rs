@@ -9,27 +9,44 @@ pub mod glyphs;
 mod navigation;
 mod writer_panel;
 
-const INK: u32 = 0x292827;
-const MUTED: u32 = 0x777472;
-const BORDER: u32 = 0xe9e7e4;
-const ACCENT: u32 = 0xc7473e;
-const PALE: u32 = 0xfaece9;
+const INK: u32 = 0x242632;
+const DIM: u32 = 0x555966;
+const MUTED: u32 = 0x626777;
 const WHITE: u32 = 0xffffff;
-const PAPER: u32 = 0xfaf9f8;
-const RAIL: u32 = 0xf3f2f0;
-const HOVER: u32 = 0xedece9;
-const ROSE: u32 = 0xf6e1de;
-const DIM: u32 = 0x655f5c;
+const PAPER: u32 = 0xfafbfd;
+const RAIL: u32 = 0xf2f4f8;
+const BORDER: u32 = 0xe4e7ef;
+const SUBTLE: u32 = 0xf4f5f9;
+const HOVER: u32 = 0xe9ecf3;
+const ACCENT: u32 = 0x414fc5;
+const ACCENT_HOVER: u32 = 0x3240ac;
+const ACCENT_BORDER: u32 = 0xa8b3f6;
+const ACCENT_ON_DARK: u32 = 0x95a4ff;
+const PALE: u32 = 0xeef1ff;
+const SELECTED: u32 = 0xe1e6ff;
+const DANGER: u32 = 0xb63445;
+const PLAYER: u32 = 0x22242d;
 
 pub fn apply_theme(cx: &mut App) {
     let theme = Theme::global_mut(cx);
     theme.primary = rgb(ACCENT).into();
+    theme.primary_foreground = rgb(WHITE).into();
+    theme.primary_hover = rgb(ACCENT_HOVER).into();
+    theme.primary_active = rgb(ACCENT_HOVER).into();
+    theme.link = rgb(ACCENT).into();
+    theme.link_hover = rgb(ACCENT_HOVER).into();
+    theme.link_active = rgb(ACCENT_HOVER).into();
+    theme.accent = rgb(PALE).into();
+    theme.accent_foreground = rgb(ACCENT).into();
+    theme.list_active = rgb(SELECTED).into();
+    theme.list_hover = rgb(PALE).into();
+    theme.list_active_border = rgb(ACCENT_BORDER).into();
     theme.caret = rgb(ACCENT).into();
-    theme.ring = rgb(0xd26c63).into();
+    theme.ring = rgb(0x6475e0).into();
     theme.foreground = rgb(INK).into();
-    theme.muted_foreground = rgb(0x999591).into();
+    theme.muted_foreground = rgb(MUTED).into();
     theme.input = rgb(BORDER).into();
-    theme.selection = rgba(0xdc695439).into();
+    theme.selection = rgba(0x526aff38).into();
     theme.shadow = false;
 }
 
@@ -71,12 +88,12 @@ fn key(name: &'static str) -> Div {
         .h(px(24.))
         .min_w(px(25.))
         .px_2()
-        .bg(rgb(0xf6f5f3))
+        .bg(rgb(SUBTLE))
         .border_1()
         .border_color(rgb(BORDER))
         .rounded(px(5.))
         .text_size(px(12.))
-        .text_color(rgb(0x635e5a))
+        .text_color(rgb(DIM))
         .child(name)
 }
 
@@ -94,22 +111,33 @@ fn button(id: &'static str, label: &'static str, primary: bool) -> Stateful<Div>
         .when(primary, |d| {
             d.bg(rgb(ACCENT))
                 .text_color(rgb(WHITE))
-                .hover(|d| d.bg(rgb(0xae3831)))
+                .hover(|d| d.bg(rgb(ACCENT_HOVER)))
         })
         .when(!primary, |d| {
-            d.bg(rgb(0xf4f3f1))
+            d.bg(rgb(SUBTLE))
                 .text_color(rgb(DIM))
-                .hover(|d| d.bg(rgb(0xeae8e6)).text_color(rgb(INK)))
+                .hover(|d| d.bg(rgb(HOVER)).text_color(rgb(INK)))
         })
         .when(!label.is_empty(), |d| d.child(label))
 }
 
 fn logo() -> Div {
-    row().size(px(24.)).justify_center().gap(px(2.5)).children(
-        [9., 21., 15., 7.]
-            .into_iter()
-            .map(|h| div().w(px(3.)).h(px(h)).rounded_full().bg(rgb(ACCENT))),
-    )
+    // Match the three bars and gradient of the launcher icon in src/icon.swift.
+    row()
+        .size(px(26.))
+        .rounded(px(6.))
+        .bg(linear_gradient(
+            162.,
+            linear_color_stop(rgb(0x637dff), 0.),
+            linear_color_stop(rgb(0x3040cc), 1.),
+        ))
+        .justify_center()
+        .gap(px(2.))
+        .children(
+            [8., 16., 11.]
+                .into_iter()
+                .map(|h| div().w(px(3.)).h(px(h)).rounded_full().bg(rgb(WHITE))),
+        )
 }
 
 impl Studio {
@@ -202,7 +230,7 @@ impl Studio {
                     button("writer", "", false)
                         .bg(rgb(PALE))
                         .text_color(rgb(ACCENT))
-                        .hover(|d| d.bg(rgb(ROSE)))
+                        .hover(|d| d.bg(rgb(SELECTED)))
                         .child(if self.assistant.is_some() {
                             glyphs::glyph(glyphs::NOTES)
                         } else {
@@ -243,15 +271,15 @@ impl Studio {
                         let progress = width * ratio.clamp(0., 1.);
                         let bar =
                             |width| Bounds::new(point(left, center - px(2.)), size(width, px(4.)));
-                        w.paint_quad(fill(bar(width), rgb(0x555153)).corner_radii(px(2.)));
-                        w.paint_quad(fill(bar(progress), rgb(0xf5796c)).corner_radii(px(2.)));
+                        w.paint_quad(fill(bar(width), rgb(0x505463)).corner_radii(px(2.)));
+                        w.paint_quad(fill(bar(progress), rgb(ACCENT_ON_DARK)).corner_radii(px(2.)));
                         for mark in marks {
                             w.paint_quad(fill(
                                 Bounds::new(
                                     point(left + width * mark, center - px(5.)),
                                     size(px(2.), px(10.)),
                                 ),
-                                rgb(0xffe5e1),
+                                rgb(PALE),
                             ));
                         }
                         w.paint_quad(
@@ -292,7 +320,7 @@ impl Studio {
                 .font_weight(FontWeight::MEDIUM)
                 .child(label)
                 .when(enabled, |d| {
-                    d.cursor_pointer().hover(|d| d.bg(rgb(0x403e3f)))
+                    d.cursor_pointer().hover(|d| d.bg(rgb(0x3b3f4c)))
                 })
         };
         let mut play = row()
@@ -307,7 +335,7 @@ impl Studio {
         if enabled {
             play = play
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(0xffe5df)))
+                .hover(|d| d.bg(rgb(SELECTED)))
                 .on_click(cx.listener(|s, _, _, cx| s.toggle(cx)));
         }
         column()
@@ -316,7 +344,7 @@ impl Studio {
             .pb_3()
             .pt_1()
             .gap_1()
-            .bg(rgb(0x242324))
+            .bg(rgb(PLAYER))
             .text_color(rgb(WHITE))
             .when(!enabled, |d| d.opacity(0.45))
             .child(self.track_bar(cx))
@@ -328,8 +356,8 @@ impl Studio {
                             .gap_2()
                             .flex_1()
                             .child(time(self.position))
-                            .child(div().text_color(rgb(0x938e8c)).child("/"))
-                            .child(time(self.duration).text_color(rgb(0xb8b4b2))),
+                            .child(div().text_color(rgb(0x9499ab)).child("/"))
+                            .child(time(self.duration).text_color(rgb(0xbfc3d0))),
                     )
                     .child(
                         row()
@@ -352,10 +380,10 @@ impl Studio {
                                 .rounded_md()
                                 .px_3()
                                 .h(px(29.))
-                                .bg(rgb(0x373537))
+                                .bg(rgb(0x333643))
                                 .child(format!("{}×", self.speed))
                                 .when(enabled, |d| {
-                                    d.cursor_pointer().hover(|d| d.bg(rgb(0x4e494b))).on_click(
+                                    d.cursor_pointer().hover(|d| d.bg(rgb(0x494e5f))).on_click(
                                         cx.listener(|s, _, _, cx| {
                                             let speeds = [0.5, 0.75, 1., 1.25, 1.5, 2.];
                                             let i = speeds
@@ -386,7 +414,7 @@ impl Studio {
             .items_center()
             .justify_center()
             .gap_4()
-            .bg(rgb(0x1a191a));
+            .bg(rgb(0x191b23));
         if let Some(player) = self.player.clone() {
             stage = stage
                 .child(canvas(move |b, _, _| player.layout(b), |_, _, _, _| {}).size_full())
@@ -396,8 +424,8 @@ impl Studio {
             stage = stage
                 .bg(linear_gradient(
                     155.,
-                    linear_color_stop(rgb(0x373334), 0.),
-                    linear_color_stop(rgb(0x1a191a), 1.),
+                    linear_color_stop(rgb(0x343848), 0.),
+                    linear_color_stop(rgb(0x191b23), 1.),
                 ))
                 .child(
                     row().gap(px(5.)).mb_3().children(
@@ -411,7 +439,7 @@ impl Studio {
                                 .w(px(5.))
                                 .h(px(h))
                                 .rounded_full()
-                                .bg(rgb(0xf18b80))
+                                .bg(rgb(ACCENT_ON_DARK))
                                 .opacity(1. - (i as f32 - 6.).abs() * 0.115)
                         }),
                     ),
@@ -422,7 +450,7 @@ impl Studio {
                         .text_color(rgb(WHITE))
                         .child("영상을 여기에 놓으세요"),
                 )
-                .child(div().text_color(rgb(0xc4bfbe)).text_size(px(14.)).child(
+                .child(div().text_color(rgb(0xc3c7d5)).text_size(px(14.)).child(
                     platform::shortcut(
                         "MP4, MOV 등 Mac에서 재생 가능한 영상",
                         "H.264 / AAC 형식의 MP4 권장",
@@ -437,7 +465,7 @@ impl Studio {
                         .child("영상 선택")
                         .child(
                             div()
-                                .text_color(rgb(0xffe6df))
+                                .text_color(rgb(PALE))
                                 .child(platform::shortcut("⌘ O", "Ctrl+O")),
                         )
                         .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
@@ -482,7 +510,7 @@ impl Studio {
                     .gap_3()
                     .mb_1()
                     .when(current, |d| d.bg(rgb(PALE)))
-                    .when(!current, |d| d.hover(|d| d.bg(rgb(0xf6f5f3))))
+                    .when(!current, |d| d.hover(|d| d.bg(rgb(SUBTLE))))
                     .child(
                         time(ms)
                             .id(("stamp", i))
@@ -559,7 +587,7 @@ impl Studio {
                     div()
                         .w_full()
                         .border_1()
-                        .border_color(rgb(0xe7aaa3))
+                        .border_color(rgb(ACCENT_BORDER))
                         .rounded_lg()
                         .p_2()
                         .child(Input::new(&edit.input).appearance(false).h(px(92.))),
@@ -569,7 +597,7 @@ impl Studio {
                         .gap_2()
                         .child(
                             button("delete", "삭제", false)
-                                .text_color(rgb(0xbd3e48))
+                                .text_color(rgb(DANGER))
                                 .on_click(cx.listener(|s, _, w, cx| s.remove(w, cx))),
                         )
                         .child(div().flex_1())
@@ -593,7 +621,7 @@ impl Studio {
                     .h(px(38.))
                     .bg(rgb(PALE))
                     .text_color(rgb(ACCENT))
-                    .hover(|d| d.bg(rgb(ROSE)))
+                    .hover(|d| d.bg(rgb(SELECTED)))
                     .child(icon(IconName::Plus))
                     .child("현재 시각에 대사 추가")
                     .child(
@@ -731,14 +759,14 @@ impl Render for Studio {
                     .border_t_1()
                     .border_color(rgb(BORDER))
                     .text_size(px(12.))
-                    .bg(rgb(0xfaf9f8))
+                    .bg(rgb(PAPER))
                     .text_color(rgb(MUTED))
                     .child(div().rounded_full().size(px(7.)).bg(rgb(if self.dirty {
-                        0xbd3e48
+                        DANGER
                     } else if self.duration > 0 {
                         0x31a77e
                     } else {
-                        0x9b9794
+                        0x959aad
                     })))
                     .child(div().flex_1().truncate().child(status.to_string()))
                     .when(

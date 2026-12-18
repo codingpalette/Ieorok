@@ -70,7 +70,7 @@ impl Studio {
             .flex_shrink_0()
             .w_full()
             .h(px(100.))
-            .bg(rgb(0x242324))
+            .bg(rgb(PLAYER))
             .rounded_lg()
             .overflow_hidden()
             .justify_center();
@@ -190,7 +190,7 @@ impl Studio {
                             .line_height(px(23.))
                             .p_3()
                             .rounded_lg()
-                            .bg(rgb(0xf6f5f3))
+                            .bg(rgb(SUBTLE))
                             .flex_shrink_0()
                             .child(prompt),
                     );
@@ -241,7 +241,7 @@ impl Studio {
                     .child(
                         row().justify_between().child(section("요청 사항")).child(
                             hint(format!("{count} / 360"))
-                                .when(count > 360, |d| d.text_color(rgb(0xb93d3d))),
+                                .when(count > 360, |d| d.text_color(rgb(DANGER))),
                         ),
                     )
                     .child(Input::new(&p.notes).h(px(65.)).w_full());
@@ -448,14 +448,14 @@ impl Studio {
                             .child(hint("이어록에 저장한 연결 정보와 추가 지시가 삭제돼요. 그록봇 계정의 Bot은 유지돼요."))
                             .child(row().gap_2().justify_end()
                                 .child(button("stop-removal","취소",false).on_click(cx.listener(|s,_,_,cx|s.confirm_bot_removal(false,cx))))
-                                .child(button("remove-now","목록에서 삭제",false).text_color(rgb(0xb93d3d))
+                                .child(button("remove-now","목록에서 삭제",false).text_color(rgb(DANGER))
                                     .on_click(cx.listener(move|s,_,w,cx|s.change_bot(Change::Remove(i),w,cx)))))
                             .child(hint(p.status.clone()));
                     }
                     footer = footer
                         .child(
                             button("remove-bot", "삭제", false)
-                                .text_color(rgb(0xb93d3d))
+                                .text_color(rgb(DANGER))
                                 .on_click(
                                     cx.listener(|s, _, _, cx| s.confirm_bot_removal(true, cx)),
                                 ),
@@ -489,12 +489,7 @@ impl Studio {
             )
             .child(body)
             .when(!p.status.is_empty(), |d| {
-                d.child(
-                    hint(p.status.clone())
-                        .px_5()
-                        .pb_3()
-                        .text_color(rgb(0xb93d3d)),
-                )
+                d.child(hint(p.status.clone()).px_5().pb_3().text_color(rgb(DANGER)))
             })
             .child(footer)
     }

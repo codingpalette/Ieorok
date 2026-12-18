@@ -16,12 +16,12 @@ fn nav_row(id: impl Into<ElementId>, symbol: Icon, text: String, active: bool) -
         .text_size(px(14.))
         .text_color(rgb(DIM))
         .when(active, |d| {
-            d.bg(rgb(ROSE))
+            d.bg(rgb(SELECTED))
                 .text_color(rgb(ACCENT))
                 .font_weight(FontWeight::SEMIBOLD)
         })
         .when(!active, |d| {
-            d.hover(|d| d.bg(rgb(0xeae8e5)).text_color(rgb(INK)))
+            d.hover(|d| d.bg(rgb(HOVER)).text_color(rgb(INK)))
         })
         .child(symbol)
         .child(div().min_w_0().flex_1().truncate().child(text))
@@ -196,7 +196,7 @@ impl Studio {
                 div()
                     .h(px(1.))
                     .mx_2()
-                    .bg(rgb(0xe3e0dc))
+                    .bg(rgb(BORDER))
                     .my_2()
                     .flex_shrink_0(),
             )
@@ -303,8 +303,8 @@ impl Studio {
                     .gap(px(6.))
                     .flex_shrink_0()
                     .cursor_pointer()
-                    .when(active, |c| c.bg(rgb(0xefece9)))
-                    .when(!active, |c| c.hover(|c| c.bg(rgb(0xf4f2f0))))
+                    .when(active, |c| c.bg(rgb(0xe9edfc)))
+                    .when(!active, |c| c.hover(|c| c.bg(rgb(SUBTLE))))
                     .child(
                         row()
                             .gap(px(6.))
@@ -386,7 +386,7 @@ impl Studio {
                 row()
                     .mx(px(14.))
                     .mb(px(14.))
-                    .bg(rgb(0xefeeec))
+                    .bg(rgb(0xedeff5))
                     .rounded(px(7.))
                     .h(px(33.))
                     .flex_shrink_0()
