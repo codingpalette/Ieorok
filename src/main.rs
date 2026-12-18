@@ -20,6 +20,7 @@ mod remote;
 mod script;
 mod search;
 mod setup;
+mod tree;
 mod tunnel;
 mod ui;
 #[cfg(any(test, windows))]
@@ -539,6 +540,7 @@ impl Studio {
                         d.search.update(cx, |v, cx| v.focus(window, cx))
                     }
                 }
+                "n" if cmd && key.modifiers.shift => self.new_child(window, cx),
                 "n" if cmd => self.new_note(window, cx),
                 "o" if cmd => self.choose(false, window, cx),
                 "s" if cmd => {

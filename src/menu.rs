@@ -5,6 +5,7 @@ actions!(
     ieorok,
     [
         NewNote,
+        NewChild,
         OpenVideo,
         SaveNow,
         ExportText,
@@ -27,6 +28,7 @@ pub fn install(cx: &mut App) {
     use crate::platform::shortcut;
     cx.bind_keys([
         KeyBinding::new(shortcut("cmd-q", "ctrl-q"), Quit, None),
+        KeyBinding::new(shortcut("cmd-shift-n", "ctrl-shift-n"), NewChild, None),
         KeyBinding::new(shortcut("cmd-n", "ctrl-n"), NewNote, None),
         KeyBinding::new(shortcut("cmd-o", "ctrl-o"), OpenVideo, None),
         KeyBinding::new(shortcut("cmd-s", "ctrl-s"), SaveNow, None),
@@ -44,6 +46,7 @@ pub fn install(cx: &mut App) {
             name: "파일".into(),
             items: vec![
                 MenuItem::action("새 노트", NewNote),
+                MenuItem::action("하위 노트 추가", NewChild),
                 MenuItem::action("영상 열기…", OpenVideo),
                 MenuItem::action("노트 목록 보기", ShowNotes),
                 MenuItem::Separator,
@@ -108,6 +111,7 @@ fn bind<A: Action>(
 }
 
 pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
+    bind::<NewChild>(cx, view, w, Studio::new_child);
     bind::<NewNote>(cx, view, w, Studio::new_note);
     bind::<OpenVideo>(cx, view, w, |s, w, cx| s.choose(false, w, cx));
     bind::<ShowNotes>(cx, view, w, Studio::notebook);
@@ -122,7 +126,7 @@ pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
     bind::<Backup>(cx, view, w, Studio::backup);
     bind::<HelpKeys>(cx, view, w, |_, w, cx| {
         let keys = concat!(
-            "⇧ ⌘ F   집중 모드\n⌘ N   새 노트     ⌘ 1   노트 목록     ⌘ F   노트 검색\n",
+            "⇧ ⌘ N   하위 노트 추가     ⇧ ⌘ F   집중 모드\n⌘ N   새 노트     ⌘ 1   노트 목록     ⌘ F   노트 검색\n",
             "⌘ O   영상 열기     ⌘ K   재생 및 정지\n",
             "⌘ Return   대사 입력 및 확정\n",
             "⌘ ⌥ ← / →   3초 이동     ⌘ J   AI 열기\n",
@@ -132,7 +136,7 @@ pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
         _ = w.prompt(
             PromptLevel::Info,
             "이어록 단축키",
-           Some(crate::platform::shortcut(keys,"Ctrl+Shift+F   집중 모드\nCtrl+N   새 노트     Ctrl+F   검색\nCtrl+O   영상 열기     Ctrl+1   노트 목록\nCtrl+K   재생 및 정지     Ctrl+Enter   대사 입력 및 확정\nCtrl+Alt+← / →   3초 이동\nCtrl+J   AI 열기\nCtrl+S   저장     Ctrl+E   Markdown 내보내기\nCtrl+Shift+B   보관함 백업     Ctrl+/   단축키 보기")),
+           Some(crate::platform::shortcut(keys,"Ctrl+Shift+N   하위 노트 추가     Ctrl+Shift+F   집중 모드\nCtrl+N   새 노트     Ctrl+F   검색\nCtrl+O   영상 열기     Ctrl+1   노트 목록\nCtrl+K   재생 및 정지     Ctrl+Enter   대사 입력 및 확정\nCtrl+Alt+← / →   3초 이동\nCtrl+J   AI 열기\nCtrl+S   저장     Ctrl+E   Markdown 내보내기\nCtrl+Shift+B   보관함 백업     Ctrl+/   단축키 보기")),
             &["확인"],
             cx,
         );

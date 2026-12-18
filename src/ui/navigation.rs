@@ -1,8 +1,43 @@
 use super::desk::label;
 use super::glyphs::*;
 use super::*;
+use crate::notes::summary;
+use crate::tree::Destination;
 use crate::{desk::Desk, notes::Scope};
 use gpui_component::tooltip::Tooltip;
+
+#[derive(Clone)]
+struct NoteDrag {
+    id: String,
+    revision: i64,
+    title: String,
+}
+
+impl Render for NoteDrag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        row()
+            .gap_2()
+            .rounded(px(7.))
+            .bg(rgb(ACCENT))
+            .text_color(rgb(WHITE))
+            .text_size(px(13.))
+            .px_3()
+            .py_2()
+            .shadow_md()
+            .child(glyph(NOTES))
+            .child(self.title.clone())
+    }
+}
+
+fn drop_target(row: Stateful<Div>, dest: Destination, cx: &mut Context<Studio>) -> Stateful<Div> {
+    row.drag_over::<NoteDrag>(|style, _, _, _| style.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
+        .on_drop(cx.listener(move |s, n: &NoteDrag, w, cx| {
+            if matches!(&dest, Destination::Under(id) if *id == n.id) {
+                return;
+            }
+            s.move_note(&n.id, n.revision, dest.clone(), w, cx)
+        }))
+}
 
 fn nav_row(id: impl Into<ElementId>, symbol: Icon, text: String, active: bool) -> Stateful<Div> {
     row()
@@ -31,24 +66,6 @@ fn caption(text: &'static str) -> Div {
     bold().text_size(px(12.)).text_color(rgb(MUTED)).child(text)
 }
 
-fn summary(title: &str, body: &str) -> (String, String) {
-    let mut lines = body.lines().map(str::trim).filter(|v| !v.is_empty());
-    let title = if title.trim().is_empty() {
-        lines
-            .next()
-            .map(|v| v.trim_start_matches('#').trim())
-            .filter(|v| !v.is_empty())
-            .unwrap_or("제목 없음")
-    } else {
-        title.trim()
-    };
-    let snippet = lines
-        .find(|line| !line.split_whitespace().all(|word| word.starts_with('#')))
-        .unwrap_or("")
-        .to_owned();
-    (title.into(), snippet)
-}
-
 impl Studio {
     pub(super) fn navigation(&self, d: &Desk, width: f32, cx: &mut Context<Self>) -> Div {
         let mut nav = column()
@@ -73,6 +90,9 @@ impl Studio {
             }
             nav = nav.child(
                 nav_row(key, symbol, title.into(), scope == d.scope && !tag_active)
+                    .when(scope == Scope::All, |r| {
+                        drop_target(r, Destination::Root(None), cx)
+                    })
                     .on_click(cx.listener(move |s, _, w, cx| s.browse(scope, w, cx))),
             );
         }
@@ -142,6 +162,7 @@ impl Studio {
                     title.clone(),
                     d.scope == scope,
                 )
+                .map(|r| drop_target(r, Destination::Root(Some(*id)), cx))
                 .on_click(cx.listener(move |s, _, w, cx| s.browse(scope, w, cx))),
             );
         }
@@ -274,6 +295,7 @@ impl Studio {
         };
         let list = column()
             .id("note-list")
+            .track_scroll(&d.list_scroll)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -291,15 +313,32 @@ impl Studio {
                     .mt_6(),
                 )
             })
-            .children(d.items.iter().enumerate().map(|(i, n)| {
+            .children(d.rows().into_iter().map(|(i, depth)| {
+                let n = &d.items[i];
+                let branch = d.is_tree() && !d.tree.children(&n.id).is_empty();
+                let folded = d.folded.contains(&n.id);
+                let indent = depth.min(5) as f32 * 16.;
                 let id = n.id.clone();
                 let active = d.editor.as_ref().is_some_and(|e| e.note.id == id);
                 let (title, body) = summary(&n.title, &n.body);
+                let drag = NoteDrag {
+                    id: id.clone(),
+                    revision: n.revision,
+                    title: crate::writer::clip(&title, 22),
+                };
                 column()
                     .id(("note", i))
                     .rounded(px(8.))
-                    .px(px(13.))
-                    .py(px(13.))
+                    .pl(px(indent
+                        + if branch {
+                            5.
+                        } else if depth > 0 {
+                            23.
+                        } else {
+                            13.
+                        }))
+                    .pr(px(10.))
+                    .py(px(if depth > 0 { 9. } else { 12. }))
                     .gap(px(6.))
                     .flex_shrink_0()
                     .cursor_pointer()
@@ -308,6 +347,44 @@ impl Studio {
                     .child(
                         row()
                             .gap(px(6.))
+                            .when(branch, |r| {
+                                let target = id.clone();
+                                r.child(
+                                    row()
+                                        .id(("fold", i))
+                                        .size(px(20.))
+                                        .justify_center()
+                                        .rounded(px(5.))
+                                        .text_color(rgb(DIM))
+                                        .hover(|v| v.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
+                                        .child(icon(if folded {
+                                            IconName::ChevronRight
+                                        } else {
+                                            IconName::ChevronDown
+                                        }))
+                                        .tooltip(move |w, cx| {
+                                            Tooltip::new(if folded {
+                                                "하위 노트 펼치기"
+                                            } else {
+                                                "하위 노트 접기"
+                                            })
+                                            .build(w, cx)
+                                        })
+                                        .on_click(cx.listener(move |s, _, w, cx| {
+                                            cx.stop_propagation();
+                                            s.toggle_branch(&target, w, cx)
+                                        })),
+                                )
+                            })
+                            .when(depth > 0 && !branch, |r| {
+                                r.child(
+                                    div()
+                                        .w(px(2.))
+                                        .h(px(13.))
+                                        .rounded_full()
+                                        .bg(rgb(ACCENT_BORDER)),
+                                )
+                            })
                             .when(n.kind == "video", |r| {
                                 r.child(
                                     div()
@@ -322,11 +399,19 @@ impl Studio {
                                     .text_size(px(15.))
                                     .truncate()
                                     .child(title),
-                            ),
+                            )
+                            .when(branch, |r| {
+                                r.child(
+                                    label(d.tree.children(&id).len().to_string())
+                                        .text_size(px(12.)),
+                                )
+                            }),
                     )
                     .child(
                         row()
                             .gap_2()
+                            .when(branch, |r| r.pl(px(26.)))
+                            .when(depth > 0 && !branch, |r| r.pl(px(8.)))
                             .child(
                                 div()
                                     .text_size(px(12.))
@@ -338,6 +423,10 @@ impl Studio {
                                 r.child(label(body).flex_1().min_w_0().truncate())
                             }),
                     )
+                    .when(!n.trashed, |r| {
+                        drop_target(r, Destination::Under(id.clone()), cx)
+                            .on_drag(drag, |n, _, _, cx| cx.new(|_| n.clone()))
+                    })
                     .on_click(cx.listener(move |s, _, w, cx| s.select_note(&id, w, cx)))
             }));
         column()

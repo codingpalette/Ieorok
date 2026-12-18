@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::path::Path;
 
 type Result<T> = std::result::Result<T, String>;
-fn failed(_: rusqlite::Error) -> String {
+pub(crate) fn failed(_: rusqlite::Error) -> String {
     "보관함에 접근할 수 없어요. 저장 공간과 권한을 확인하세요.".into()
 }
 
@@ -13,6 +13,24 @@ const MODIFIED: &str = "CASE WHEN date(updated,'unixepoch','localtime')=date('no
                   ELSE substr(strftime('%Y.%m.%d',updated,'unixepoch','localtime'),3) END";
 
 pub struct Store(pub Connection);
+
+pub fn summary(title: &str, body: &str) -> (String, String) {
+    let mut lines = body.lines().map(str::trim).filter(|v| !v.is_empty());
+    let title = if title.trim().is_empty() {
+        lines
+            .next()
+            .map(|v| v.trim_start_matches('#').trim())
+            .filter(|v| !v.is_empty())
+            .unwrap_or("제목 없음")
+    } else {
+        title.trim()
+    };
+    let snippet = lines
+        .find(|line| !line.split_whitespace().all(|word| word.starts_with('#')))
+        .unwrap_or("")
+        .to_owned();
+    (title.into(), snippet)
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Note {
@@ -37,9 +55,17 @@ pub enum Scope {
 }
 impl Store {
     pub fn open(root: &Path) -> Result<Self> {
-        crate::library::open(root)
-            .map(Self)
-            .map_err(|_| "보관함을 열 수 없어요.".into())
+        let db = crate::library::open(root).map_err(|_| "보관함을 열 수 없어요.")?;
+        // Additive side table keeps existing note IDs, legacy libraries and MCP readers intact.
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS note_parents(
+            child TEXT PRIMARY KEY NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+            parent TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+            CHECK(child <> parent));
+            CREATE INDEX IF NOT EXISTS note_children ON note_parents(parent);",
+        )
+        .map_err(failed)?;
+        Ok(Self(db))
     }
     pub fn cues(&self, id: &str) -> Result<Vec<crate::Cue>> {
         use rusqlite::OptionalExtension;

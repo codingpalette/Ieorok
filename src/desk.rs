@@ -1,5 +1,7 @@
 use super::*;
 use crate::notes::{Note, Scope, Store};
+use crate::tree::{Destination, Tree};
+use std::collections::HashSet;
 
 pub struct Editor {
     pub ai: Option<crate::companion::Session>,
@@ -22,6 +24,9 @@ pub struct Desk {
     pub scope: Scope,
     pub folders: Vec<(i64, String)>,
     pub items: Vec<Note>,
+    pub tree: Tree,
+    pub folded: HashSet<String>,
+    pub list_scroll: ScrollHandle,
     pub editor: Option<Editor>,
     pub search: Entity<InputState>,
     pub query: String,
@@ -31,7 +36,23 @@ pub struct Desk {
     pub error: String,
 }
 impl Desk {
+    pub fn is_tree(&self) -> bool {
+        self.query.trim().is_empty() && matches!(self.scope, Scope::All | Scope::Folder(_))
+    }
+    pub fn rows(&self) -> Vec<(usize, usize)> {
+        if self.is_tree() {
+            self.tree.rows(&self.items, &self.folded)
+        } else {
+            (0..self.items.len()).map(|i| (i, 0)).collect()
+        }
+    }
+    fn clear_filter(&mut self, scope: Scope, w: &mut Window, cx: &mut Context<Studio>) {
+        self.scope = scope;
+        self.query.clear();
+        self.search.update(cx, |v, cx| v.set_value("", w, cx));
+    }
     pub fn refresh(&mut self) -> Result<(), String> {
+        self.tree = self.db.tree()?;
         self.tags = self.db.tag_counts()?;
         self.folders = self.db.folders()?;
         self.refresh_items()
@@ -108,7 +129,7 @@ impl Studio {
                 && let Some(id) = s
                     .desk
                     .as_ref()
-                    .and_then(|d| d.items.first())
+                    .and_then(|d| d.rows().first().map(|&(i, _)| &d.items[i]))
                     .map(|n| n.id.clone())
             {
                 s.select_note(&id, w, cx);
@@ -140,6 +161,9 @@ impl Studio {
             scope: Scope::All,
             folders: vec![],
             items: vec![],
+            tree: Tree::default(),
+            folded: HashSet::new(),
+            list_scroll: ScrollHandle::new(),
             editor: None,
             error: String::new(),
         });
@@ -180,7 +204,7 @@ impl Studio {
             d.error = e;
             return;
         }
-        if let Some(id) = d.items.first().map(|n| n.id.clone()) {
+        if let Some(id) = d.rows().first().map(|&(i, _)| d.items[i].id.clone()) {
             self.select_note(&id, w, cx)
         } else {
             w.focus(&self.focus);
@@ -270,6 +294,12 @@ impl Studio {
             }
         };
         d.links = d.db.links(&note).unwrap_or_default();
+        for parent in d.tree.path(id) {
+            d.folded.remove(parent);
+        }
+        if let Some(ix) = d.rows().iter().position(|&(i, _)| d.items[i].id == id) {
+            d.list_scroll.scroll_to_item(ix);
+        }
         let title = cx.new(|cx| {
             InputState::new(w, cx)
                 .default_value(note.title.clone())
@@ -313,6 +343,90 @@ impl Studio {
         w.focus(&self.focus);
         cx.notify();
     }
+    pub fn new_child(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.sync_note(cx) {
+            return;
+        }
+        let Some(d) = &mut self.desk else { return };
+        let Some(e) = &d.editor else { return };
+        if e.note.trashed || e.ai.is_some() {
+            return;
+        }
+        match d.db.create_child(&e.note.id) {
+            Ok(note) => {
+                let scope = match d.scope {
+                    Scope::Folder(f) if Some(f) == note.folder => d.scope,
+                    _ => Scope::All,
+                };
+                d.clear_filter(scope, w, cx);
+                self.select_note(&note.id, w, cx);
+                if let Some(e) = self.desk.as_ref().and_then(|d| d.editor.as_ref()) {
+                    e.title.update(cx, |v, cx| v.focus(w, cx));
+                }
+            }
+            Err(msg) => d.error = msg,
+        }
+        cx.notify();
+    }
+    pub fn open_related(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.sync_note(cx) {
+            return;
+        }
+        if let Some(d) = &mut self.desk
+            && (!d.is_tree() || !d.items.iter().any(|n| n.id == id))
+        {
+            d.clear_filter(Scope::All, w, cx);
+        }
+        self.select_note(id, w, cx);
+    }
+    pub fn toggle_branch(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = &mut self.desk else { return };
+        if d.folded.remove(id) {
+            cx.notify();
+            return;
+        }
+        if d.editor
+            .as_ref()
+            .is_some_and(|e| d.tree.path(&e.note.id).contains(&id))
+        {
+            self.select_note(id, w, cx);
+            if self.dirty {
+                return;
+            }
+        }
+        if let Some(d) = &mut self.desk {
+            d.folded.insert(id.to_owned());
+        }
+        cx.notify();
+    }
+    pub fn move_note(
+        &mut self,
+        id: &str,
+        revision: i64,
+        dest: Destination,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.sync_note(cx) {
+            return;
+        }
+        let Some(d) = &mut self.desk else { return };
+        let under = matches!(dest, Destination::Under(_));
+        match d.db.move_branch(id, revision, dest) {
+            Ok(folder) => {
+                let scope = if under && d.scope == Scope::All {
+                    Scope::All
+                } else {
+                    folder.map_or(Scope::All, Scope::Folder)
+                };
+                d.clear_filter(scope, w, cx);
+                d.editor = None;
+                self.select_note(id, w, cx);
+            }
+            Err(msg) => d.error = msg,
+        }
+        cx.notify();
+    }
     pub fn change_note(
         &mut self,
         trash: bool,
@@ -326,26 +440,19 @@ impl Studio {
         let Some(d) = &mut self.desk else { return };
         let Some(e) = &d.editor else { return };
         let mut note = e.note.clone();
-        if trash {
-            note.trashed = !note.trashed
-        } else {
-            note.folder = folder
+        if !trash {
+            self.move_note(&note.id, note.revision, Destination::Root(folder), w, cx);
+            return;
         }
+        note.trashed = !note.trashed;
         if let Err(msg) = d.db.update(&mut note) {
             d.error = msg;
+            cx.notify();
             return;
         }
         let scope = d.scope;
-        if trash {
-            d.editor = None;
-            self.filter(scope, w, cx)
-        } else {
-            d.query.clear();
-            d.search.update(cx, |v, cx| v.set_value("", w, cx));
-            d.scope = folder.map_or(Scope::All, Scope::Folder);
-            d.editor = None;
-            self.select_note(&note.id, w, cx)
-        }
+        d.editor = None;
+        self.filter(scope, w, cx);
     }
     pub fn find_tag(&mut self, tag: &str, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(d) = &mut self.desk {

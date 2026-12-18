@@ -51,6 +51,8 @@ impl Studio {
             .map_or("폴더 이동", |(_, name)| name.as_str());
         let preview = e.preview;
         let trashed = e.note.trashed;
+        let nested = !d.tree.path(&e.note.id).is_empty();
+        let current_folder = e.note.folder;
         let studio = cx.weak_entity();
         let menu = Button::new("more")
             .ghost()
@@ -60,6 +62,18 @@ impl Studio {
                 let copy = studio.clone();
                 let export = studio.clone();
                 let trash = studio.clone();
+                if !trashed && nested {
+                    let root = studio.clone();
+                    menu = menu.item(
+                        PopupMenuItem::new("최상위로 이동")
+                            .icon(IconName::ArrowUp)
+                            .on_click(move |_, w, cx| {
+                                _ = root.update(cx, |s, cx| {
+                                    s.change_note(false, current_folder, w, cx)
+                                });
+                            }),
+                    );
+                }
                 if !trashed {
                     menu = menu.item(
                         PopupMenuItem::new("노트 링크 복사")
@@ -118,7 +132,7 @@ impl Studio {
                         .ghost()
                         .compact()
                         .icon(IconName::Folder)
-                        .label(crate::writer::clip(folder, 14))
+                        .label(crate::writer::clip(folder, 10))
                         .text_color(rgb(MUTED))
                         .text_size(px(13.))
                         .tooltip("폴더 이동")
@@ -180,6 +194,22 @@ impl Studio {
             .child(div().flex_1())
             .when(!trashed, |r| {
                 r.child(
+                    Button::new("add-child")
+                        .ghost()
+                        .compact()
+                        .icon(IconName::Plus)
+                        .label("하위 노트")
+                        .text_size(px(13.))
+                        .text_color(rgb(ACCENT))
+                        .tooltip(platform::shortcut(
+                            "하위 노트 추가  ⇧ ⌘ N",
+                            "하위 노트 추가  Ctrl+Shift+N",
+                        ))
+                        .on_click(cx.listener(|s, _, w, cx| s.new_child(w, cx))),
+                )
+            })
+            .when(!trashed, |r| {
+                r.child(
                     tool(
                         "preview",
                         if preview { "편집" } else { "미리보기" },
@@ -215,6 +245,101 @@ impl Studio {
                 )
             })
             .child(menu)
+    }
+
+    fn breadcrumbs(&self, d: &Desk, e: &Editor, cx: &mut Context<Self>) -> impl IntoElement {
+        let path = d.tree.path(&e.note.id);
+        row()
+            .id("note-path")
+            .overflow_x_scroll()
+            .w_full()
+            .h(px(27.))
+            .flex_shrink_0()
+            .gap_1()
+            .children(path.into_iter().enumerate().map(|(i, ancestor)| {
+                let id = ancestor.to_owned();
+                let title = d.tree.title(ancestor);
+                row()
+                    .gap_1()
+                    .flex_shrink_0()
+                    .child(
+                        label(crate::writer::clip(title, 18))
+                            .id(("ancestor", i))
+                            .cursor_pointer()
+                            .hover(|r| r.text_color(rgb(ACCENT)).underline())
+                            .on_click(cx.listener(move |s, _, w, cx| s.open_related(&id, w, cx))),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgb(MUTED))
+                            .child(icon(IconName::ChevronRight).size(px(13.))),
+                    )
+            }))
+            .child(
+                label(crate::writer::clip(
+                    &crate::notes::summary(&e.note.title, &e.note.body).0,
+                    18,
+                ))
+                .text_color(rgb(INK))
+                .flex_shrink_0(),
+            )
+    }
+
+    fn subnotes(&self, d: &Desk, children: &[String], cx: &mut Context<Self>) -> Div {
+        column()
+            .border_t_1()
+            .border_color(rgb(BORDER))
+            .pt_2()
+            .gap_1()
+            .flex_shrink_0()
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        bold()
+                            .text_size(px(13.))
+                            .text_color(rgb(DIM))
+                            .child("하위 노트"),
+                    )
+                    .child(label(children.len().to_string()).text_color(rgb(ACCENT))),
+            )
+            .child(
+                column()
+                    .id("child-list")
+                    .overflow_y_scroll()
+                    .max_h(px(102.))
+                    .children(children.iter().enumerate().map(|(i, id)| {
+                        let target = id.clone();
+                        let count = d.tree.children(id).len();
+                        row()
+                            .id(("child", i))
+                            .cursor_pointer()
+                            .gap_2()
+                            .px_1()
+                            .h(px(32.))
+                            .rounded(px(6.))
+                            .flex_shrink_0()
+                            .hover(|r| r.bg(rgb(PALE)))
+                            .child(div().text_color(rgb(ACCENT)).child(glyph(NOTES)))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .truncate()
+                                    .text_size(px(14.))
+                                    .child(d.tree.title(id).to_owned()),
+                            )
+                            .when(count > 0, |r| r.child(label(format!("하위 {count}"))))
+                            .child(
+                                div()
+                                    .text_color(rgb(MUTED))
+                                    .child(icon(IconName::ChevronRight).size(px(14.))),
+                            )
+                            .on_click(
+                                cx.listener(move |s, _, w, cx| s.open_related(&target, w, cx)),
+                            )
+                    })),
+            )
     }
 
     pub(super) fn desk_view(&self, d: &Desk, w: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -303,18 +428,24 @@ impl Studio {
                     );
                 }
             }
+            let show_path = !d.focused && !d.tree.path(&e.note.id).is_empty();
             let mut page = column()
                 .w_full()
                 .max_w(px(780.))
                 .flex_1()
                 .min_h_0()
                 .px(px(if compact { 32. } else { 52. }))
-                .pt(px(if e.note.kind == "video" || d.sharing_panel {
-                    12.
-                } else {
-                    32.
-                }))
+                .pt(px(
+                    if e.note.kind == "video" || d.sharing_panel || show_path {
+                        12.
+                    } else {
+                        32.
+                    },
+                ))
                 .gap(px(14.));
+            if show_path {
+                page = page.child(self.breadcrumbs(d, e, cx));
+            }
             if preview {
                 page = page
                     .child(
@@ -359,6 +490,10 @@ impl Studio {
                                 .size_full(),
                         ),
                     );
+            }
+            let children = d.tree.children(&e.note.id);
+            if !d.focused && !children.is_empty() {
+                page = page.child(self.subnotes(d, children, cx));
             }
             pane = pane.child(column().flex_1().min_h_0().items_center().child(page));
             let tags = crate::search::tags(&e.note.body);
