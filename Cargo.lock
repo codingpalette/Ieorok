@@ -2972,12 +2972,13 @@ dependencies = [
 
 [[package]]
 name = "ieorok"
-version = "1.18.0"
+version = "1.19.0"
 dependencies = [
  "async-io",
  "axum",
  "base64 0.22.1",
  "cc",
+ "chrono",
  "futures-lite 2.7.0",
  "gpui",
  "gpui-component",

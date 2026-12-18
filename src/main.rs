@@ -23,6 +23,7 @@ mod script;
 mod search;
 mod setup;
 mod slash;
+mod tasks;
 mod tree;
 mod tunnel;
 mod ui;
@@ -535,6 +536,30 @@ impl Studio {
                 return;
             }
             match key.key.as_str() {
+                "enter"
+                    if self
+                        .desk
+                        .as_ref()
+                        .and_then(|d| d.board.as_ref())
+                        .and_then(|b| b.editing.as_ref())
+                        .is_some_and(|(_, field)| field.focus_handle(cx).is_focused(window)) =>
+                {
+                    self.apply_date(window, cx)
+                }
+                "escape"
+                    if self
+                        .desk
+                        .as_ref()
+                        .is_some_and(|d| d.board.is_some() && !d.adding_folder) =>
+                {
+                    if let Some(b) = self.desk.as_mut().and_then(|d| d.board.as_mut())
+                        && b.editing.take().is_some()
+                    {
+                        cx.notify()
+                    } else {
+                        self.browse(notes::Scope::All, window, cx)
+                    }
+                }
                 "j" if cmd && platform::AI => self.toggle_companion(window, cx),
                 "f" if cmd && key.modifiers.shift => self.toggle_focus_mode(cx),
                 "escape" if self.desk.as_ref().is_some_and(|d| d.adding_folder) => {
@@ -544,6 +569,9 @@ impl Studio {
                     self.toggle_focus_mode(cx)
                 }
                 "f" if cmd => {
+                    if self.desk.as_ref().is_some_and(|d| d.board.is_some()) {
+                        self.browse(notes::Scope::All, window, cx);
+                    }
                     if let Some(d) = &mut self.desk {
                         d.focused = false;
                         cx.notify();

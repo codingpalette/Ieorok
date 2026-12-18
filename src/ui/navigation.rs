@@ -85,15 +85,31 @@ impl Studio {
                 icon(IconName::Delete),
             ),
         ] {
+            if scope == Scope::Trash {
+                nav = nav.child(
+                    nav_row(
+                        "tasks",
+                        icon(IconName::Check),
+                        "모든 할 일".into(),
+                        d.board.is_some(),
+                    )
+                    .on_click(cx.listener(|s, _, w, cx| s.show_tasks(w, cx))),
+                );
+            }
             if scope == Scope::Videos && !platform::VIDEO {
                 continue;
             }
             nav = nav.child(
-                nav_row(key, symbol, title.into(), scope == d.scope && !tag_active)
-                    .when(scope == Scope::All, |r| {
-                        drop_target(r, Destination::Root(None), cx)
-                    })
-                    .on_click(cx.listener(move |s, _, w, cx| s.browse(scope, w, cx))),
+                nav_row(
+                    key,
+                    symbol,
+                    title.into(),
+                    scope == d.scope && !tag_active && d.board.is_none(),
+                )
+                .when(scope == Scope::All, |r| {
+                    drop_target(r, Destination::Root(None), cx)
+                })
+                .on_click(cx.listener(move |s, _, w, cx| s.browse(scope, w, cx))),
             );
         }
         nav = nav.child(
@@ -160,7 +176,7 @@ impl Studio {
                     ("folder", idx),
                     icon(IconName::Folder),
                     title.clone(),
-                    d.scope == scope,
+                    d.scope == scope && d.board.is_none(),
                 )
                 .map(|r| drop_target(r, Destination::Root(Some(*id)), cx))
                 .on_click(cx.listener(move |s, _, w, cx| s.browse(scope, w, cx))),

@@ -378,7 +378,7 @@ impl Studio {
             .when(!d.focused && !ai, |r| {
                 r.child(self.navigation(d, if compact { 166. } else { 188. }, cx))
             })
-            .when(!d.focused, |r| {
+            .when(!d.focused && d.board.is_none(), |r| {
                 r.child(self.note_list(d, if compact { 222. } else { 258. }, cx))
             });
         let mut pane = column().flex_1().min_w_0().h_full();
@@ -394,6 +394,9 @@ impl Studio {
                     .child(button("register-notes","Codex 자동 등록",false).on_click(cx.listener(|s,_,_,cx|s.codex_setup(true,cx))))
                     .child(button("check-notes","등록 확인",false).on_click(cx.listener(|s,_,_,cx|s.codex_setup(false,cx)))))
                 .when(!self.setup_report.is_empty(),|v|v.child(label(self.setup_report.clone()))));
+        }
+        if let Some(b) = &d.board {
+            return frame.child(pane.child(self.board_view(b, &d.error, cx)));
         }
         if let Some(e) = &d.editor {
             if let Some(a) = &e.ai {

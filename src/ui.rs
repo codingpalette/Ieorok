@@ -8,6 +8,7 @@ mod desk;
 pub mod glyphs;
 mod live;
 mod navigation;
+mod tasks;
 mod writer_panel;
 
 const INK: u32 = 0x242632;

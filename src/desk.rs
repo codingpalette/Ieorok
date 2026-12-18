@@ -18,6 +18,7 @@ pub struct Editor {
     _watch: Vec<Subscription>,
 }
 pub struct Desk {
+    pub board: Option<crate::tasks::Board>,
     pub db: Store,
     pub focused: bool,
     pub adding_folder: bool,
@@ -151,6 +152,7 @@ impl Studio {
             }
         });
         self.desk = Some(Desk {
+            board: None,
             focused: false,
             adding_folder: false,
             tags: vec![],
@@ -202,6 +204,7 @@ impl Studio {
             return;
         }
         let Some(d) = &mut self.desk else { return };
+        d.board = None;
         d.scope = scope;
         d.editor = None;
         d.error.clear();
@@ -335,6 +338,7 @@ impl Studio {
         } else {
             vec![]
         };
+        d.board = None;
         d.editor = Some(Editor {
             images: d.db.images(&note.body),
             ai: None,
