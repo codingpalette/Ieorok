@@ -78,6 +78,7 @@ impl Studio {
             return;
         }
         d.sharing_panel = false;
+        e.line = None;
         if e.ai.take().is_none() {
             d.adding_folder = false;
             e.move_to_new = false;

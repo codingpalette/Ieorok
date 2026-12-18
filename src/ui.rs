@@ -6,6 +6,7 @@ mod automation;
 mod companion;
 mod desk;
 pub mod glyphs;
+mod live;
 mod navigation;
 mod writer_panel;
 

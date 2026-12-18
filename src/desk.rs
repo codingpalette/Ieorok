@@ -10,6 +10,9 @@ pub struct Editor {
     pub title: Entity<InputState>,
     pub body: Entity<InputState>,
     pub preview: bool,
+    pub source: bool,
+    pub line: Option<crate::live::Line>,
+    pub live_scroll: ScrollHandle,
     pub move_to_new: bool,
     _watch: Vec<Subscription>,
 }
@@ -337,6 +340,9 @@ impl Studio {
             title,
             body,
             preview: false,
+            source: false,
+            line: None,
+            live_scroll: ScrollHandle::new(),
             move_to_new: false,
             _watch: watch,
         });

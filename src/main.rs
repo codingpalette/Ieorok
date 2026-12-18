@@ -9,6 +9,7 @@ mod companion;
 mod desk;
 mod draft;
 mod library;
+mod live;
 mod mcp;
 mod menu;
 mod notes;
@@ -524,6 +525,11 @@ impl Studio {
             key.modifiers.platform
         };
         if self.desk.is_some() {
+            if self.live_key(key, window, cx) {
+                cx.stop_propagation();
+                window.prevent_default();
+                return;
+            }
             match key.key.as_str() {
                 "j" if cmd && platform::AI => self.toggle_companion(window, cx),
                 "f" if cmd && key.modifiers.shift => self.toggle_focus_mode(cx),

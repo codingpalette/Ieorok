@@ -159,3 +159,9 @@ cp 이어록.app/Contents/MacOS/IeorokAI target/release/IeorokAI
 IEOROK_TEST_MOVIE="/path/to/sample.mp4" IEOROK_TEST_FRAME="/path/to/frame.png" \
   cargo test --release --locked -- --include-ignored --test-threads=1
 ```
+
+## v1.16.0
+
+- 글을 쓰는 화면에서 제목, 강조, 목록과 구분선을 바로 확인할 수 있습니다. 줄을 눌러 편집한 뒤 다른 줄을 누르거나 Esc를 누르세요. 여러 줄을 한꺼번에 고칠 때는 **⋯ → Markdown 원문 편집**을 선택하세요.
+- 줄 맨 앞에 `[] `, `[ ] `, `[x] `를 쓰면 Markdown 체크리스트로 바뀝니다. 체크박스를 누르면 완료와 취소가 전환되고 노트 아래에 진행 상황이 표시됩니다.
+- 항목 끝에서 Enter를 누르면 목록이 이어지고 빈 항목에서 다시 누르면 목록을 마칩니다. 코드 블록 안의 예시는 할 일에서 제외합니다.

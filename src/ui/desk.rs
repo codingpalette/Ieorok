@@ -51,6 +51,7 @@ impl Studio {
             .map_or("폴더 이동", |(_, name)| name.as_str());
         let preview = e.preview;
         let trashed = e.note.trashed;
+        let source = e.source;
         let nested = !d.tree.path(&e.note.id).is_empty();
         let current_folder = e.note.folder;
         let studio = cx.weak_entity();
@@ -62,6 +63,32 @@ impl Studio {
                 let copy = studio.clone();
                 let export = studio.clone();
                 let trash = studio.clone();
+                if !trashed {
+                    let owner = studio.clone();
+                    menu = menu
+                        .item(
+                            PopupMenuItem::new(if source {
+                                "실시간 편집으로 전환"
+                            } else {
+                                "Markdown 원문 편집"
+                            })
+                            .on_click(move |_, w, cx| {
+                                _ = owner.update(cx, |s, cx| {
+                                    if let Some(e) = s.desk.as_mut().and_then(|d| d.editor.as_mut())
+                                    {
+                                        e.line = None;
+                                        e.preview = false;
+                                        e.source = !e.source;
+                                        if e.source {
+                                            e.body.update(cx, |v, cx| v.focus(w, cx));
+                                        }
+                                        cx.notify();
+                                    }
+                                });
+                            }),
+                        )
+                        .separator();
+                }
                 if !trashed && nested {
                     let root = studio.clone();
                     menu = menu.item(
@@ -222,6 +249,7 @@ impl Studio {
                     .when(preview, |d| d.text_color(rgb(ACCENT)).bg(rgb(PALE)))
                     .on_click(cx.listener(|s, _, _, cx| {
                         if let Some(e) = s.desk.as_mut().and_then(|d| d.editor.as_mut()) {
+                            e.line = None;
                             e.preview = !e.preview;
                             cx.notify()
                         }
@@ -480,16 +508,17 @@ impl Studio {
                             .line_height(px(39.))
                             .font_weight(FontWeight::BOLD),
                     )
-                    .child(
-                        div().flex_1().min_h_0().child(
-                            Input::new(&e.body)
-                                .appearance(false)
-                                .p_0()
-                                .text_size(px(16.))
-                                .line_height(px(28.))
-                                .size_full(),
-                        ),
-                    );
+                    .child(div().flex_1().min_h_0().child(if e.source {
+                        Input::new(&e.body)
+                            .appearance(false)
+                            .p_0()
+                            .text_size(px(16.))
+                            .line_height(px(28.))
+                            .size_full()
+                            .into_any_element()
+                    } else {
+                        self.live_view(e, w, cx).into_any_element()
+                    }));
             }
             let children = d.tree.children(&e.note.id);
             if !d.focused && !children.is_empty() {
@@ -593,7 +622,14 @@ impl Studio {
         } else if !d.focused
             && let Some(e) = &d.editor
         {
-            format!("{}자", e.note.body.chars().count())
+            let (done, total) = crate::live::progress(&e.note.body);
+            let mode = if e.source { "원문  ·  " } else { "" };
+            let tasks = if total > 0 {
+                format!("할 일 {done}/{total}  ·  ")
+            } else {
+                String::new()
+            };
+            format!("{mode}{tasks}{}자", e.note.body.chars().count())
         } else {
             String::new()
         };
