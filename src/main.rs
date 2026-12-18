@@ -21,6 +21,7 @@ mod references;
 mod remote;
 mod script;
 mod search;
+mod selection;
 mod setup;
 mod slash;
 mod tasks;

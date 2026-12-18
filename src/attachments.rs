@@ -53,13 +53,12 @@ pub fn save_files(dir: &Path, files: &Images) -> std::io::Result<()> {
         let path = dir.join(name);
         let mut temp = tempfile::NamedTempFile::new_in(dir)?;
         temp.write_all(&img.bytes)?;
-        if let Err(e) = temp.persist_noclobber(&path) {
-            if e.error.kind() != ErrorKind::AlreadyExists
+        if let Err(e) = temp.persist_noclobber(&path)
+            && (e.error.kind() != ErrorKind::AlreadyExists
                 || fs::symlink_metadata(&path)?.file_type().is_symlink()
-                || fs::read(path)? != img.bytes
-            {
-                return Err(e.error);
-            }
+                || fs::read(path)? != img.bytes)
+        {
+            return Err(e.error);
         }
     }
     Ok(())

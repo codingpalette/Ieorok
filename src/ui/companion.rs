@@ -36,7 +36,9 @@ impl Studio {
             } else {
                 e.note.title.clone()
             }))
-            .child(label(if self.sharing.is_some() {
+            .child(label(if a.cut.is_some() {
+                "선택한 원문"
+            } else if self.sharing.is_some() {
                 "노트 MCP 공유 중"
             } else {
                 "현재 노트"
@@ -49,10 +51,18 @@ impl Studio {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(
+                    .child(if let Some(cut) = &a.cut {
+                        div()
+                            .bg(rgb(PALE))
+                            .rounded_md()
+                            .p_4()
+                            .child(cut.original.clone())
+                            .into_any_element()
+                    } else {
                         TextView::markdown("ai-source", e.note.body.clone(), w, cx)
-                            .selectable(true),
-                    ),
+                            .selectable(true)
+                            .into_any_element()
+                    }),
             )
             .when(!d.error.is_empty(), |x| x.child(label(d.error.clone())));
         let mut controls = column()
@@ -103,8 +113,15 @@ impl Studio {
                         .flex_shrink_0()
                         .child(a.answer.clone()),
                 )
+                .when(a.cut.is_some(), |v| {
+                    v.child(
+                        button("replace-cut", "선택한 부분 교체", true)
+                            .flex_shrink_0()
+                            .on_click(cx.listener(|s, _, w, cx| s.apply_cut(w, cx))),
+                    )
+                })
                 .child(
-                    button("append-note", "본문 끝에 추가", true)
+                    button("append-note", "본문 끝에 추가", a.cut.is_none())
                         .flex_shrink_0()
                         .on_click(cx.listener(|s, _, w, cx| s.use_answer(false, w, cx))),
                 )
@@ -195,101 +212,103 @@ impl Studio {
                         }
                     })),
             );
-            if !a.selected.is_empty() {
-                let labels = a
-                    .selected
+            if a.cut.is_none() {
+                if !a.selected.is_empty() {
+                    let labels = a
+                        .selected
+                        .iter()
+                        .filter_map(|id| d.db.get(id).ok())
+                        .map(|n| {
+                            if n.title.is_empty() {
+                                "제목 없음".into()
+                            } else {
+                                n.title
+                            }
+                        })
+                        .collect::<Vec<String>>();
+                    controls = controls
+                        .child(label(format!("함께 보낼 노트  ·  {}", labels.join(", "))))
+                        .child(
+                            button("clear-refs", "참고 선택 해제", false)
+                                .flex_shrink_0()
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    if let Some(a) = s.session() {
+                                        a.selected.clear();
+                                        cx.notify()
+                                    }
+                                })),
+                        );
+                }
+                let candidates = d
+                    .items
                     .iter()
-                    .filter_map(|id| d.db.get(id).ok())
-                    .map(|n| {
-                        if n.title.is_empty() {
-                            "제목 없음".into()
-                        } else {
-                            n.title
-                        }
-                    })
-                    .collect::<Vec<String>>();
-                controls = controls
-                    .child(label(format!("함께 보낼 노트  ·  {}", labels.join(", "))))
-                    .child(
-                        button("clear-refs", "참고 선택 해제", false)
+                    .filter(|n| n.id != e.note.id && !n.trashed)
+                    .collect::<Vec<_>>();
+                if !candidates.is_empty() {
+                    controls = controls
+                        .child(bold().child(format!("참고 노트  ·  {} / 3", a.selected.len())))
+                        .child(
+                            column()
+                                .id("choose-refs")
+                                .max_h(px(105.))
+                                .overflow_y_scroll()
+                                .flex_shrink_0()
+                                .gap_1()
+                                .children(candidates.into_iter().enumerate().map(|(i, n)| {
+                                    let id = n.id.clone();
+                                    let selected = a.selected.contains(&id);
+                                    div()
+                                        .id(("ref", i))
+                                        .cursor_pointer()
+                                        .flex_shrink_0()
+                                        .py_1()
+                                        .px_2()
+                                        .rounded_md()
+                                        .truncate()
+                                        .bg(rgb(if selected { PALE } else { SUBTLE }))
+                                        .child(format!(
+                                            "{}  {}",
+                                            if selected { "✓" } else { "＋" },
+                                            if n.title.is_empty() {
+                                                "제목 없음"
+                                            } else {
+                                                &n.title
+                                            }
+                                        ))
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            if let Some(a) = s.session() {
+                                                if selected {
+                                                    a.selected.retain(|i| i != &id)
+                                                } else if a.selected.len() < 3 {
+                                                    a.selected.push(id.clone())
+                                                }
+                                                cx.notify()
+                                            }
+                                        }))
+                                })),
+                        );
+                }
+                if !e.cues.is_empty() {
+                    controls = controls.child(
+                        button("toggle-cues", "영상 대사 포함 · 앞 800자", a.transcript)
                             .flex_shrink_0()
                             .on_click(cx.listener(|s, _, _, cx| {
                                 if let Some(a) = s.session() {
-                                    a.selected.clear();
+                                    a.transcript = !a.transcript;
                                     cx.notify()
                                 }
                             })),
                     );
-            }
-            let candidates = d
-                .items
-                .iter()
-                .filter(|n| n.id != e.note.id && !n.trashed)
-                .collect::<Vec<_>>();
-            if !candidates.is_empty() {
-                controls = controls
-                    .child(bold().child(format!("참고 노트  ·  {} / 3", a.selected.len())))
-                    .child(
-                        column()
-                            .id("choose-refs")
-                            .max_h(px(105.))
-                            .overflow_y_scroll()
-                            .flex_shrink_0()
-                            .gap_1()
-                            .children(candidates.into_iter().enumerate().map(|(i, n)| {
-                                let id = n.id.clone();
-                                let selected = a.selected.contains(&id);
-                                div()
-                                    .id(("ref", i))
-                                    .cursor_pointer()
-                                    .flex_shrink_0()
-                                    .py_1()
-                                    .px_2()
-                                    .rounded_md()
-                                    .truncate()
-                                    .bg(rgb(if selected { PALE } else { SUBTLE }))
-                                    .child(format!(
-                                        "{}  {}",
-                                        if selected { "✓" } else { "＋" },
-                                        if n.title.is_empty() {
-                                            "제목 없음"
-                                        } else {
-                                            &n.title
-                                        }
-                                    ))
-                                    .on_click(cx.listener(move |s, _, _, cx| {
-                                        if let Some(a) = s.session() {
-                                            if selected {
-                                                a.selected.retain(|i| i != &id)
-                                            } else if a.selected.len() < 3 {
-                                                a.selected.push(id.clone())
-                                            }
-                                            cx.notify()
-                                        }
-                                    }))
-                            })),
-                    );
-            }
-            if !e.cues.is_empty() {
-                controls = controls.child(
-                    button("toggle-cues", "영상 대사 포함 · 앞 800자", a.transcript)
-                        .flex_shrink_0()
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            if let Some(a) = s.session() {
-                                a.transcript = !a.transcript;
-                                cx.notify()
-                            }
-                        })),
-                );
+                }
             }
             controls = controls
-                .child(bold().child("요청 사항"))
+                .child(bold().child(if a.cut.is_some(){"선택한 글 편집"}else{"요청 사항"}))
                 .child(
                     row().gap_1().flex_shrink_0().children(
                         [
                             ("요약", "핵심 내용을 간결하게 요약해 줘."),
                             ("다듬기", "뜻을 유지하면서 자연스러운 한국어로 다듬어 줘."),
-                            ("대사", "도입 장면에 넣을 생생한 한국어 대사를 제안해 줘."),
+                            if a.cut.is_some(){("확장","사실을 지어내지 말고 원래 말투를 살려 더 구체적으로 풀어 줘.")}else{("대사", "도입 장면에 넣을 생생한 한국어 대사를 제안해 줘.")},
                         ]
                         .into_iter()
                         .enumerate()
@@ -314,7 +333,7 @@ impl Studio {
                 )
                 .child(Input::new(&a.ask).w_full().h(px(82.)))
                 .child(label(
-                    "제목과 함께 현재 노트 앞 2,000자, 참고 노트 앞 500자씩을 보내요.",
+                    if a.cut.is_some(){"노트에서는 왼쪽에 표시된 선택 부분만 보내요. 요청한 뒤 결과를 확인하고 교체하세요."}else{"제목과 함께 현재 노트 앞 2,000자, 참고 노트 앞 500자씩을 보내요."},
                 ));
         }
         let mut panel = column()

@@ -9,6 +9,7 @@ use std::sync::{
 };
 
 pub struct Session {
+    pub cut: Option<crate::selection::Cut>,
     pub lead: Provider,
     pub reviewer: Option<Provider>,
     pub ask: Entity<InputState>,
@@ -78,8 +79,17 @@ impl Studio {
             return;
         }
         d.sharing_panel = false;
-        e.line = None;
         if e.ai.take().is_none() {
+            let cut = match crate::selection::Cut::capture(e, w, cx) {
+                Ok(c) => c,
+                Err(msg) => {
+                    d.error = msg;
+                    cx.notify();
+                    return;
+                }
+            };
+            d.error.clear();
+            e.line = None;
             d.adding_folder = false;
             e.move_to_new = false;
             let ask = cx.new(|cx| {
@@ -92,6 +102,7 @@ impl Studio {
             let url = cx.new(|cx| InputState::new(w, cx).placeholder("HTTPS 웹훅 주소"));
             let key = cx.new(|cx| InputState::new(w, cx).masked(true).placeholder("웹훅 키"));
             e.ai = Some(Session {
+                cut,
                 lead: Provider::initial(),
                 reviewer: None,
                 ask,
@@ -150,13 +161,17 @@ impl Studio {
             .profiles
             .as_ref()
             .map_err(|_| "AI 프로필을 확인하세요.")?;
-        let text = prompt(
-            &d.db,
-            &e.note,
-            &a.selected,
-            a.transcript.then_some(e.cues.as_slice()),
-            &a.ask.read(cx).value(),
-        )?;
+        let text = if let Some(cut) = &a.cut {
+            cut.prompt(&a.ask.read(cx).value())?
+        } else {
+            prompt(
+                &d.db,
+                &e.note,
+                &a.selected,
+                a.transcript.then_some(e.cues.as_slice()),
+                &a.ask.read(cx).value(),
+            )?
+        };
         let team = profiles.note_team(&a.lead, a.reviewer.as_ref(), |key| {
             self.resolve_reviewer(key)
         })?;
