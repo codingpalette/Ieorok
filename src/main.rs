@@ -21,6 +21,7 @@ mod remote;
 mod script;
 mod search;
 mod setup;
+mod slash;
 mod tree;
 mod tunnel;
 mod ui;

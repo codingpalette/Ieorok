@@ -103,6 +103,41 @@ impl Studio {
                     .on_click(cx.listener(move |s, _, w, cx| s.edit_line(end, w, cx)));
             }
             list = list.child(item);
+            if let Some(line) = active.filter(|l| !l.menu.choices.is_empty()) {
+                let mut menu = column()
+                    .id("slash-menu")
+                    .track_scroll(&line.menu.scroll)
+                    .overflow_y_scroll()
+                    .flex_shrink_0()
+                    .w(px(248.))
+                    .max_h(px(200.))
+                    .p_1()
+                    .rounded_lg()
+                    .bg(rgb(WHITE))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .text_size(px(14.));
+                for (i, (name, _)) in line.menu.choices.iter().enumerate() {
+                    menu = menu.child(
+                        row()
+                            .id(("slash-choice", i))
+                            .h(px(32.))
+                            .flex_shrink_0()
+                            .gap_2()
+                            .px_2()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .when(i == line.menu.index, |v| {
+                                v.bg(rgb(PALE)).text_color(rgb(ACCENT))
+                            })
+                            .hover(|v| v.bg(rgb(HOVER)))
+                            .child(div().flex_1().truncate().child(name.clone()))
+                            .when(i == line.menu.index, |v| v.child("↵"))
+                            .on_click(cx.listener(move |s, _, w, cx| s.use_command(i, w, cx))),
+                    );
+                }
+                list = list.child(menu);
+            }
         }
         let end = src.len();
         list.child(

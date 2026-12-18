@@ -1,3 +1,4 @@
+use crate::slash::Menu;
 use crate::*;
 use gpui_component::input::RopeExt;
 use std::ops::Range;
@@ -89,6 +90,7 @@ fn newline(s: &str) -> String {
 }
 
 pub struct Line {
+    pub menu: Menu,
     pub range: Range<usize>,
     pub field: Entity<InputState>,
     _watch: Subscription,
@@ -111,7 +113,8 @@ pub fn replace(
 
 impl Studio {
     pub fn edit_line(&mut self, at: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(e) = self.desk.as_mut().and_then(|d| d.editor.as_mut()) else {
+        let Some(d) = self.desk.as_mut() else { return };
+        let Some(e) = d.editor.as_mut() else {
             return;
         };
         if e.note.trashed || e.preview || e.source {
@@ -135,7 +138,8 @@ impl Studio {
             if !matches!(ev, InputEvent::Change) {
                 return;
             }
-            let Some(e) = s.desk.as_mut().and_then(|d| d.editor.as_mut()) else {
+            let Some(d) = s.desk.as_mut() else { return };
+            let Some(e) = d.editor.as_mut() else {
                 return;
             };
             let Some(line) = &mut e.line else { return };
@@ -143,6 +147,7 @@ impl Studio {
                 return;
             }
             let text = current.read(cx).value();
+            line.menu = Menu::new(&text, &d.db, &e.note.id);
             let r = line.range.clone();
             let start = r.start;
             let old = e.body.read(cx).value();
@@ -171,6 +176,7 @@ impl Studio {
             v.set_cursor_position(p, w, cx);
         });
         e.line = Some(Line {
+            menu: Menu::new(&src[range.clone()], &d.db, &e.note.id),
             range,
             field,
             _watch: watch,
@@ -185,7 +191,9 @@ impl Studio {
         if e.source || e.preview || e.ai.is_some() {
             return false;
         }
-        let Some(line) = &e.line else { return false };
+        let Some(line) = &mut e.line else {
+            return false;
+        };
         if !line.field.focus_handle(cx).is_focused(w) || key.modifiers.modified() {
             return false;
         }
@@ -203,6 +211,24 @@ impl Studio {
         });
         if selected {
             return false;
+        }
+        let menu = &mut line.menu;
+        let n = menu.choices.len();
+        if n > 0 {
+            match key.key.as_str() {
+                "escape" => menu.choices.clear(),
+                "up" | "down" => {
+                    menu.index = (menu.index + if key.key == "up" { n - 1 } else { 1 }) % n;
+                    menu.scroll.scroll_to_item(menu.index);
+                }
+                "enter" | "tab" => {
+                    let i = menu.index;
+                    self.use_command(i, w, cx);
+                }
+                _ => return false,
+            }
+            cx.notify();
+            return true;
         }
         let to = match key.key.as_str() {
             "escape" => {
