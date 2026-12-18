@@ -27,9 +27,11 @@ impl Studio {
             .flex_1()
             .min_w_0()
             .h_full()
-            .p_5()
+            .px(px(38.))
+            .pt(px(54.))
+            .pb_5()
             .gap_3()
-            .child(bold().text_size(px(20.)).child(if e.note.title.is_empty() {
+            .child(bold().text_size(px(26.)).child(if e.note.title.is_empty() {
                 "제목 없음".into()
             } else {
                 e.note.title.clone()
@@ -42,6 +44,8 @@ impl Studio {
             .child(
                 div()
                     .id("reference-view")
+                    .text_size(px(16.))
+                    .line_height(px(28.))
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
@@ -132,7 +136,9 @@ impl Studio {
                         })),
                 );
         } else {
-            controls=controls.child(bold().child("작성자와 검토자")).child(label("검토자는 선택 사항이에요. 같은 자료와 초안을 받아 한 번 더 다듬어요. 선택한 AI의 프로필도 적용돼요."));
+            controls = controls.child(bold().child("작성자와 검토자")).child(label(
+                "검토자를 선택하면 같은 자료와 초안을 보내 한 번 더 다듬어요.",
+            ));
             for (i, id) in providers.into_iter().enumerate() {
                 let lead = a.lead == id;
                 let review = a.reviewer.as_ref() == Some(&id);
@@ -155,8 +161,8 @@ impl Studio {
                                         .px_2()
                                         .cursor_pointer()
                                         .text_size(px(13.))
-                                        .text_color(rgb(if selected { WHITE } else { BLUE }))
-                                        .bg(rgb(if selected { BLUE } else { PALE }))
+                                        .text_color(rgb(if selected { WHITE } else { DIM }))
+                                        .bg(rgb(if selected { ACCENT } else { HOVER }))
                                         .child(text)
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             if let Some(a) = s.session() {
@@ -241,7 +247,7 @@ impl Studio {
                                     .px_2()
                                     .rounded_md()
                                     .truncate()
-                                    .bg(rgb(if selected { PALE } else { 0xf6f7fa }))
+                                    .bg(rgb(if selected { PALE } else { 0xf6f5f3 }))
                                     .child(format!(
                                         "{}  {}",
                                         if selected { "✓" } else { "＋" },
@@ -276,16 +282,44 @@ impl Studio {
                         })),
                 );
             }
-            controls=controls.child(bold().child("요청 사항"))
-                .child(row().gap_1().flex_shrink_0().children([("요약","핵심 내용을 간결하게 요약해 줘."),("다듬기","뜻을 유지하면서 자연스러운 한국어로 다듬어 줘."),("대사","도입 장면에 넣을 생생한 한국어 대사를 제안해 줘.")].into_iter().enumerate().map(|(i,(name,text))|{
-                    div().id(("task",i)).flex_1().cursor_pointer().text_center().text_color(rgb(BLUE)).bg(rgb(PALE)).py_1().rounded_md().child(name)
-                        .on_click(cx.listener(move|s,_,w,cx|{if let Some(a)=s.session(){a.ask.update(cx,|v,cx|v.set_value(text,w,cx));}}))
-                })))
+            controls = controls
+                .child(bold().child("요청 사항"))
+                .child(
+                    row().gap_1().flex_shrink_0().children(
+                        [
+                            ("요약", "핵심 내용을 간결하게 요약해 줘."),
+                            ("다듬기", "뜻을 유지하면서 자연스러운 한국어로 다듬어 줘."),
+                            ("대사", "도입 장면에 넣을 생생한 한국어 대사를 제안해 줘."),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (name, text))| {
+                            div()
+                                .id(("task", i))
+                                .flex_1()
+                                .cursor_pointer()
+                                .text_center()
+                                .text_color(rgb(ACCENT))
+                                .bg(rgb(PALE))
+                                .py_1()
+                                .rounded_md()
+                                .child(name)
+                                .on_click(cx.listener(move |s, _, w, cx| {
+                                    if let Some(a) = s.session() {
+                                        a.ask.update(cx, |v, cx| v.set_value(text, w, cx));
+                                    }
+                                }))
+                        }),
+                    ),
+                )
                 .child(Input::new(&a.ask).w_full().h(px(82.)))
-                .child(label("현재 노트 앞 2,000자와 선택한 참고 노트 앞 500자씩을 제목과 함께 전달해요. 원문과 결과는 따로 유지돼요."));
+                .child(label(
+                    "제목과 함께 현재 노트 앞 2,000자, 참고 노트 앞 500자씩을 보내요.",
+                ));
         }
         let mut panel = column()
-            .w(px(326.))
+            .w(px(334.))
+            .bg(rgb(PAPER))
             .flex_shrink_0()
             .h_full()
             .border_l_1()
@@ -294,15 +328,29 @@ impl Studio {
                 row()
                     .p_4()
                     .justify_between()
-                    .child(bold().text_size(px(17.)).child("✦ 노트 AI"))
                     .child(
-                        button("close-ai", "닫기", false)
+                        row()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_color(rgb(ACCENT))
+                                    .child(glyphs::glyph(glyphs::WAND)),
+                            )
+                            .child(bold().text_size(px(17.)).child("노트 AI")),
+                    )
+                    .child(
+                        tool("close-ai", "닫기", icon(IconName::Close))
                             .on_click(cx.listener(|s, _, w, cx| s.toggle_companion(w, cx))),
                     ),
             )
             .child(controls)
             .when(!a.status.is_empty(), |x| {
-                x.child(label(a.status.clone()).px_4().py_2().text_color(rgb(BLUE)))
+                x.child(
+                    label(a.status.clone())
+                        .px_4()
+                        .py_2()
+                        .text_color(rgb(ACCENT)),
+                )
             });
         if a.job.is_none() && !a.config && a.answer.is_empty() {
             let route = match &a.reviewer {

@@ -122,7 +122,7 @@ pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
     bind::<Backup>(cx, view, w, Studio::backup);
     bind::<HelpKeys>(cx, view, w, |_, w, cx| {
         let keys = concat!(
-            "⌘ N   새 노트     ⌘ 1   노트 목록     ⌘ F   노트 검색\n",
+            "⇧ ⌘ F   집중 모드\n⌘ N   새 노트     ⌘ 1   노트 목록     ⌘ F   노트 검색\n",
             "⌘ O   영상 열기     ⌘ K   재생 및 정지\n",
             "⌘ Return   대사 입력 및 확정\n",
             "⌘ ⌥ ← / →   3초 이동     ⌘ J   AI 열기\n",
@@ -132,7 +132,7 @@ pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
         _ = w.prompt(
             PromptLevel::Info,
             "이어록 단축키",
-           Some(crate::platform::shortcut(keys,"Ctrl+N   새 노트     Ctrl+F   검색\nCtrl+O   영상 열기     Ctrl+1   노트 목록\nCtrl+K   재생 및 정지     Ctrl+Enter   대사 입력 및 확정\nCtrl+Alt+← / →   3초 이동\nCtrl+J   AI 열기\nCtrl+S   저장     Ctrl+E   Markdown 내보내기\nCtrl+Shift+B   보관함 백업     Ctrl+/   단축키 보기")),
+           Some(crate::platform::shortcut(keys,"Ctrl+Shift+F   집중 모드\nCtrl+N   새 노트     Ctrl+F   검색\nCtrl+O   영상 열기     Ctrl+1   노트 목록\nCtrl+K   재생 및 정지     Ctrl+Enter   대사 입력 및 확정\nCtrl+Alt+← / →   3초 이동\nCtrl+J   AI 열기\nCtrl+S   저장     Ctrl+E   Markdown 내보내기\nCtrl+Shift+B   보관함 백업     Ctrl+/   단축키 보기")),
             &["확인"],
             cx,
         );

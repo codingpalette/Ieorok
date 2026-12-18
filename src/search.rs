@@ -26,6 +26,27 @@ impl Note {
     }
 }
 impl Store {
+    pub fn tag_counts(&self) -> Result<Vec<(String, usize)>, String> {
+        let mut counts = std::collections::BTreeMap::new();
+        let mut stmt = self
+            .0
+            .prepare("SELECT body FROM notes WHERE trashed=0 AND instr(body,'#')>0")
+            .map_err(|e| e.to_string())?;
+        let bodies = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        for body in bodies {
+            let mut seen = BTreeSet::new();
+            for tag in tags(&body.map_err(|e| e.to_string())?) {
+                let key = tag.to_lowercase();
+                if seen.insert(key.clone()) {
+                    let (_, count) = counts.entry(key).or_insert((tag, 0));
+                    *count += 1;
+                }
+            }
+        }
+        Ok(counts.into_values().collect())
+    }
     fn matches(&self, query: &str) -> rusqlite::Result<BTreeSet<String>> {
         let tx = self.0.unchecked_transaction()?;
         tx.execute_batch("CREATE VIRTUAL TABLE IF NOT EXISTS note_fts USING fts5(note_id UNINDEXED,rev UNINDEXED,content,tokenize='trigram');
@@ -148,6 +169,24 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sidebar_counts_notes_not_occurrences_and_ignores_trash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Store::open(tmp.path()).unwrap();
+        db.create("A", "#게임 #게임 #AI #ai", None).unwrap();
+        let mut b = db.create("B", "#게임 #공략", None).unwrap();
+        assert_eq!(
+            db.tag_counts().unwrap(),
+            [("#AI".into(), 1), ("#게임".into(), 2), ("#공략".into(), 1)]
+        );
+        b.trashed = true;
+        db.update(&mut b).unwrap();
+        let counts = db.tag_counts().unwrap();
+        assert_eq!(counts.len(), 2);
+        for (tag, count) in counts {
+            assert_eq!(count, db.search(Scope::All, &tag).unwrap().len());
+        }
+    }
     #[test]
     fn korean_trigrams_short_queries_tags_and_backlinks() {
         let tmp = tempfile::tempdir().unwrap();

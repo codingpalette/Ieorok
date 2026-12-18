@@ -86,7 +86,7 @@ impl Studio {
                     .bg(rgb(if active { 0xe5f8f0 } else { PALE }))
                     .child(
                         bold()
-                            .text_color(rgb(if active { 0x137454 } else { BLUE }))
+                            .text_color(rgb(if active { 0x137454 } else { ACCENT }))
                             .child(title_line),
                     )
                     .child(help(detail));
@@ -120,7 +120,7 @@ impl Studio {
                     .child(row().flex_shrink_0().gap_2()
                         .child(button("check-codex","등록 확인",false).flex_1().on_click(cx.listener(|s,_,_,cx|s.codex_setup(false,cx))))
                         .child(button("register-codex","Codex 자동 등록",true).flex_1().on_click(cx.listener(|s,_,_,cx|s.codex_setup(true,cx)))))
-                    .when(!self.setup_report.is_empty(),|d|d.child(help(self.setup_report.clone()).text_color(rgb(BLUE))))
+                    .when(!self.setup_report.is_empty(),|d|d.child(help(self.setup_report.clone()).text_color(rgb(ACCENT))))
                     .child(copy);
                 footer = footer.child(
                     button(
@@ -154,8 +154,8 @@ impl Studio {
                                 .justify_center()
                                 .h(px(34.))
                                 .cursor_pointer()
-                                .bg(rgb(if active { BLUE } else { PALE }))
-                                .text_color(rgb(if active { WHITE } else { BLUE }))
+                                .bg(rgb(if active { ACCENT } else { PALE }))
+                                .text_color(rgb(if active { WHITE } else { ACCENT }))
                                 .child(format!("{step}초"))
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     if let Some(Panel {
@@ -171,7 +171,7 @@ impl Studio {
                     ));
                 }
                 if count > 0 {
-                    body = body.child(help(self.team_summary(p, count)).text_color(rgb(BLUE)));
+                    body = body.child(help(self.team_summary(p, count)).text_color(rgb(ACCENT)));
                     let start = if d.rows.is_empty() {
                         "생성"
                     } else {
@@ -213,12 +213,12 @@ impl Studio {
                                 .gap_2()
                                 .rounded_md()
                                 .p_3()
-                                .bg(rgb(if on { PALE } else { 0xf5f6f8 }))
+                                .bg(rgb(if on { PALE } else { 0xf5f4f2 }))
                                 .child(
                                     time(ms)
                                         .id(("jump", i))
                                         .cursor_pointer()
-                                        .text_color(rgb(BLUE))
+                                        .text_color(rgb(ACCENT))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             s.pause();
                                             s.seek(ms, cx);
@@ -239,7 +239,7 @@ impl Studio {
                                         )
                                         .child(
                                             bold()
-                                                .text_color(rgb(if on { BLUE } else { MUTED }))
+                                                .text_color(rgb(if on { ACCENT } else { MUTED }))
                                                 .child(if on { "✓" } else { "○" }),
                                         )
                                         .on_click(cx.listener(move |s, _, _, cx| {
@@ -303,7 +303,7 @@ impl Studio {
                             .rounded_lg()
                             .gap_2()
                             .p_3()
-                            .bg(rgb(if r.enabled { PALE } else { 0xf5f6f8 }))
+                            .bg(rgb(if r.enabled { PALE } else { 0xf5f4f2 }))
                             .child(
                                 row()
                                     .gap_2()
@@ -325,7 +325,7 @@ impl Studio {
                                         div()
                                             .id(("ref-enable", i))
                                             .cursor_pointer()
-                                            .text_color(rgb(BLUE))
+                                            .text_color(rgb(ACCENT))
                                             .child(if r.enabled {
                                                 "✓ 적용 중"
                                             } else {
@@ -411,8 +411,8 @@ impl Studio {
                             .cursor_pointer()
                             .rounded_md()
                             .px_3()
-                            .bg(rgb(if active { BLUE } else { PALE }))
-                            .text_color(rgb(if active { WHITE } else { BLUE }))
+                            .bg(rgb(if active { ACCENT } else { PALE }))
+                            .text_color(rgb(if active { WHITE } else { ACCENT }))
                             .child(if active {
                                 format!("✓  {label}")
                             } else {
@@ -466,7 +466,7 @@ impl Studio {
                     } else {
                         "HTTPS 연결 대기"
                     };
-                    body=body.child(bold().text_color(rgb(BLUE)).child(state))
+                    body=body.child(bold().text_color(rgb(ACCENT)).child(state))
                         .child(help(format!("127.0.0.1:{}/mcp 앞에 HTTPS 프록시를 연결하세요. Grok Bot의 Remote HTTPS에서 Authorization 헤더에 아래 값을 붙여넣으세요.",gateway.port)))
                         .child(button("remote-key","Authorization 값 복사",false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|{
                             if let Some(g)=&s.gateway{cx.write_to_clipboard(ClipboardItem::new_string(g.header()));}
@@ -550,7 +550,7 @@ impl Studio {
                 )
                 .child(body)
                 .when(!p.status.is_empty(), |d| {
-                    d.child(help(p.status.clone()).px_4().pb_2().text_color(rgb(BLUE)))
+                    d.child(help(p.status.clone()).px_4().pb_2().text_color(rgb(ACCENT)))
                 })
                 .child(footer),
         )

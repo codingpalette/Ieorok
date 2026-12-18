@@ -6,6 +6,12 @@ type Result<T> = std::result::Result<T, String>;
 fn failed(_: rusqlite::Error) -> String {
     "보관함에 접근할 수 없어요. 저장 공간과 권한을 확인하세요.".into()
 }
+
+const MODIFIED: &str = "CASE WHEN date(updated,'unixepoch','localtime')=date('now','localtime')
+                  THEN strftime('%H:%M',updated,'unixepoch','localtime')
+                  WHEN date(updated,'unixepoch','localtime')=date('now','localtime','-1 day') THEN '어제'
+                  ELSE substr(strftime('%Y.%m.%d',updated,'unixepoch','localtime'),3) END";
+
 pub struct Store(pub Connection);
 
 #[derive(Clone, Debug, Serialize)]
@@ -17,6 +23,8 @@ pub struct Note {
     pub title: String,
     pub body: String,
     pub folder: Option<i64>,
+    #[serde(skip)]
+    pub modified: String,
     pub revision: i64,
     pub trashed: bool,
 }
@@ -74,11 +82,13 @@ impl Store {
             None
         };
         self.0
-            .prepare(
-                "SELECT id,title,substr(body,1,96),folder,revision,trashed,kind,movie FROM notes
+            .prepare(&format!(
+                "SELECT id,title,substr(body,1,96),folder,revision,trashed,kind,movie,
+             {MODIFIED}
+             FROM notes
             WHERE (?3=0 OR kind='video') AND trashed=?1 AND (?2 IS NULL OR folder=?2)
-            ORDER BY updated DESC,rowid DESC",
-            )
+            ORDER BY updated DESC,rowid DESC"
+            ))
             .and_then(|mut q| {
                 q.query_map(
                     params![scope == Scope::Trash, folder, scope == Scope::Videos],
@@ -91,7 +101,7 @@ impl Store {
     pub fn get(&self, id: &str) -> Result<Note> {
         self.0
             .query_row(
-                "SELECT id,title,body,folder,revision,trashed,kind,movie FROM notes WHERE id=?",
+                &format!("SELECT id,title,body,folder,revision,trashed,kind,movie,{MODIFIED} FROM notes WHERE id=?"),
                 [id],
                 row,
             )
@@ -127,6 +137,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Note> {
         trashed: r.get(5)?,
         kind: r.get(6)?,
         movie: r.get(7)?,
+        modified: r.get(8)?,
     })
 }
 #[cfg(test)]

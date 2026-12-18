@@ -8,11 +8,15 @@ pub struct Editor {
     pub title: Entity<InputState>,
     pub body: Entity<InputState>,
     pub preview: bool,
-    pub moving: bool,
+    pub move_to_new: bool,
     _watch: Vec<Subscription>,
 }
 pub struct Desk {
     pub db: Store,
+    pub focused: bool,
+    pub adding_folder: bool,
+    pub tags: Vec<(String, usize)>,
+    _watch_folder: Subscription,
     pub sharing_panel: bool,
     pub writable: bool,
     pub scope: Scope,
@@ -28,7 +32,11 @@ pub struct Desk {
 }
 impl Desk {
     pub fn refresh(&mut self) -> Result<(), String> {
+        self.tags = self.db.tag_counts()?;
         self.folders = self.db.folders()?;
+        self.refresh_items()
+    }
+    fn refresh_items(&mut self) -> Result<(), String> {
         self.items = self.db.search(self.scope, &self.query)?;
         self.links = if let Some(e) = &self.editor {
             self.db.links(&e.note)?
@@ -50,8 +58,12 @@ impl Desk {
         next.title = title.to_string();
         next.body = body.to_string();
         self.db.update(&mut next)?;
+        let retag = crate::search::tags(&next.body) != crate::search::tags(&e.note.body);
         e.note = next;
-        self.refresh()
+        if retag {
+            self.tags = self.db.tag_counts()?;
+        }
+        self.refresh_items()
     }
 }
 impl Studio {
@@ -83,20 +95,40 @@ impl Studio {
         self.cues.clear();
         self.edit = None;
         let new_folder = cx.new(|cx| InputState::new(w, cx).placeholder("새 폴더 이름"));
-        let search =
-            cx.new(|cx| InputState::new(w, cx).placeholder("검색 · 제목, 본문, 대사, #태그"));
-        let watch = cx.subscribe(&search, |s, field, ev, cx| {
+        let watch_folder = cx.subscribe_in(&new_folder, w, |s, _, ev, w, cx| {
+            if matches!(ev, InputEvent::PressEnter { .. })
+                && s.desk.as_ref().is_some_and(|d| d.adding_folder)
+            {
+                s.create_folder(w, cx);
+            }
+        });
+        let search = cx.new(|cx| InputState::new(w, cx).placeholder("노트 검색"));
+        let watch = cx.subscribe_in(&search, w, |s, field, ev, w, cx| {
+            if matches!(ev, InputEvent::PressEnter { .. })
+                && let Some(id) = s
+                    .desk
+                    .as_ref()
+                    .and_then(|d| d.items.first())
+                    .map(|n| n.id.clone())
+            {
+                s.select_note(&id, w, cx);
+                return;
+            }
             if matches!(ev, InputEvent::Change)
                 && let Some(d) = &mut s.desk
             {
                 d.query = field.read(cx).value().to_string();
-                if let Err(e) = d.refresh() {
+                if let Err(e) = d.refresh_items() {
                     d.error = e;
                 }
                 cx.notify();
             }
         });
         self.desk = Some(Desk {
+            focused: false,
+            adding_folder: false,
+            tags: vec![],
+            _watch_folder: watch_folder,
             sharing_panel: false,
             writable: false,
             search,
@@ -127,6 +159,15 @@ impl Studio {
         cx.notify();
         !self.dirty
     }
+    pub fn browse(&mut self, scope: Scope, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(d) = &mut self.desk
+            && !d.query.is_empty()
+        {
+            d.query.clear();
+            d.search.update(cx, |v, cx| v.set_value("", w, cx));
+        }
+        self.filter(scope, w, cx);
+    }
     pub fn filter(&mut self, scope: Scope, w: &mut Window, cx: &mut Context<Self>) {
         if !self.sync_note(cx) {
             return;
@@ -146,6 +187,28 @@ impl Studio {
         }
         cx.notify();
     }
+    pub fn toggle_folder_input(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = &mut self.desk else { return };
+        if let Some(e) = &mut d.editor {
+            e.move_to_new = false;
+        }
+        d.adding_folder = !d.adding_folder;
+        if d.adding_folder {
+            d.new_folder.update(cx, |v, cx| v.focus(w, cx));
+        } else {
+            d.new_folder.update(cx, |v, cx| v.set_value("", w, cx));
+            w.focus(&self.focus);
+        }
+        cx.notify();
+    }
+    pub fn toggle_focus_mode(&mut self, cx: &mut Context<Self>) {
+        if let Some(d) = &mut self.desk {
+            d.focused = !d.focused;
+            d.sharing_panel = false;
+            d.adding_folder = false;
+            cx.notify();
+        }
+    }
     pub fn create_folder(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if !self.sync_note(cx) {
             return;
@@ -153,8 +216,13 @@ impl Studio {
         let Some(d) = &mut self.desk else { return };
         match d.db.add_folder(&d.new_folder.read(cx).value()) {
             Ok(id) => {
+                d.adding_folder = false;
                 d.new_folder.update(cx, |v, cx| v.set_value("", w, cx));
-                self.filter(Scope::Folder(id), w, cx);
+                if d.editor.as_ref().is_some_and(|e| e.move_to_new) {
+                    self.change_note(false, Some(id), w, cx);
+                } else {
+                    self.browse(Scope::Folder(id), w, cx);
+                }
             }
             Err(e) => d.error = e,
         }
@@ -205,16 +273,14 @@ impl Studio {
         let title = cx.new(|cx| {
             InputState::new(w, cx)
                 .default_value(note.title.clone())
-                .placeholder("제목 없음")
+                .placeholder("제목")
         });
         let body = cx.new(|cx| {
             InputState::new(w, cx)
                 .default_value(note.body.clone())
                 .multi_line(true)
                 .soft_wrap(true)
-                .placeholder(
-                    "Markdown으로 작성하세요. #태그 또는 [[노트 제목]]으로 연결할 수 있어요.",
-                )
+                .placeholder("여기에 글을 써 보세요…")
         });
         let watch = [&title, &body]
             .into_iter()
@@ -241,7 +307,7 @@ impl Studio {
             title,
             body,
             preview: false,
-            moving: false,
+            move_to_new: false,
             _watch: watch,
         });
         w.focus(&self.focus);
@@ -274,6 +340,8 @@ impl Studio {
             d.editor = None;
             self.filter(scope, w, cx)
         } else {
+            d.query.clear();
+            d.search.update(cx, |v, cx| v.set_value("", w, cx));
             d.scope = folder.map_or(Scope::All, Scope::Folder);
             d.editor = None;
             self.select_note(&note.id, w, cx)

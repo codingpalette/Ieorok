@@ -5,14 +5,47 @@ use script::stamp;
 mod automation;
 mod companion;
 mod desk;
+pub mod glyphs;
+mod navigation;
 mod writer_panel;
 
-const INK: u32 = 0x1b2430;
-const MUTED: u32 = 0x687180;
-const BORDER: u32 = 0xe3e6eb;
-const BLUE: u32 = 0x495fe6;
-const PALE: u32 = 0xeef1ff;
+const INK: u32 = 0x292827;
+const MUTED: u32 = 0x777472;
+const BORDER: u32 = 0xe9e7e4;
+const ACCENT: u32 = 0xc7473e;
+const PALE: u32 = 0xfaece9;
 const WHITE: u32 = 0xffffff;
+const PAPER: u32 = 0xfaf9f8;
+const RAIL: u32 = 0xf3f2f0;
+const HOVER: u32 = 0xedece9;
+const ROSE: u32 = 0xf6e1de;
+const DIM: u32 = 0x655f5c;
+
+pub fn apply_theme(cx: &mut App) {
+    let theme = Theme::global_mut(cx);
+    theme.primary = rgb(ACCENT).into();
+    theme.caret = rgb(ACCENT).into();
+    theme.ring = rgb(0xd26c63).into();
+    theme.foreground = rgb(INK).into();
+    theme.muted_foreground = rgb(0x999591).into();
+    theme.input = rgb(BORDER).into();
+    theme.selection = rgba(0xdc695439).into();
+    theme.shadow = false;
+}
+
+fn tool(id: &'static str, label: &'static str, glyph: Icon) -> Stateful<Div> {
+    row()
+        .id(id)
+        .size(px(30.))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded(px(6.))
+        .text_color(rgb(DIM))
+        .cursor_pointer()
+        .hover(|d| d.bg(rgb(HOVER)).text_color(rgb(INK)))
+        .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label).build(w, cx))
+        .child(glyph)
+}
 
 fn row() -> Div {
     div().flex().items_center()
@@ -38,12 +71,12 @@ fn key(name: &'static str) -> Div {
         .h(px(24.))
         .min_w(px(25.))
         .px_2()
-        .bg(rgb(0xf6f7f9))
+        .bg(rgb(0xf6f5f3))
         .border_1()
         .border_color(rgb(BORDER))
         .rounded(px(5.))
         .text_size(px(12.))
-        .text_color(rgb(0x525c6d))
+        .text_color(rgb(0x635e5a))
         .child(name)
 }
 
@@ -52,38 +85,31 @@ fn button(id: &'static str, label: &'static str, primary: bool) -> Stateful<Div>
         .id(id)
         .justify_center()
         .gap_2()
-        .h(px(34.))
-        .px_3()
-        .rounded(px(8.))
+        .h(px(32.))
+        .px(px(11.))
+        .rounded(px(7.))
         .cursor_pointer()
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .when(primary, |d| {
-            d.bg(rgb(BLUE))
+            d.bg(rgb(ACCENT))
                 .text_color(rgb(WHITE))
-                .hover(|d| d.bg(rgb(0x374dcf)))
+                .hover(|d| d.bg(rgb(0xae3831)))
         })
         .when(!primary, |d| {
-            d.bg(rgb(WHITE))
-                .border_1()
-                .border_color(rgb(BORDER))
-                .hover(|d| d.bg(rgb(0xf3f5fa)))
+            d.bg(rgb(0xf4f3f1))
+                .text_color(rgb(DIM))
+                .hover(|d| d.bg(rgb(0xeae8e6)).text_color(rgb(INK)))
         })
         .when(!label.is_empty(), |d| d.child(label))
 }
 
 fn logo() -> Div {
-    row()
-        .justify_center()
-        .gap(px(3.))
-        .size(px(32.))
-        .bg(rgb(BLUE))
-        .rounded(px(10.))
-        .children(
-            [9., 18., 13.]
-                .into_iter()
-                .map(|h| div().w(px(3.)).h(px(h)).rounded_full().bg(rgb(WHITE))),
-        )
+    row().size(px(24.)).justify_center().gap(px(2.5)).children(
+        [9., 21., 15., 7.]
+            .into_iter()
+            .map(|h| div().w(px(3.)).h(px(h)).rounded_full().bg(rgb(ACCENT))),
+    )
 }
 
 impl Studio {
@@ -94,15 +120,18 @@ impl Studio {
             .and_then(|p| p.file_name())
             .map(|s| s.to_string_lossy().into_owned());
         row()
-            .h(px(66.))
+            .h(px(54.))
             .flex_shrink_0()
             .border_b_1()
             .border_color(rgb(BORDER))
-            .px_5()
-            .gap_3()
-            .child(logo())
+            .px_4()
+            .gap_2()
             .child(
-                button("library", "노트", false)
+                button("library", "", false)
+                    .bg(rgb(WHITE))
+                    .px_2()
+                    .child(icon(IconName::ChevronLeft))
+                    .child("노트")
                     .on_click(cx.listener(|s, _, w, cx| s.notebook(w, cx))),
             )
             .child(div().h(px(18.)).w(px(1.)).bg(rgb(BORDER)).mx_1())
@@ -116,15 +145,18 @@ impl Studio {
             )
             .when(self.duration > 0 && platform::AI, |d| {
                 d.child(
-                    button(
+                    tool(
                         "mcp-status",
                         if self.sharing.is_some() {
-                            "MCP 공유 중"
+                            "영상 공유 종료"
                         } else {
                             "MCP 연결"
                         },
-                        false,
+                        glyphs::glyph(glyphs::PLUG),
                     )
+                    .when(self.sharing.is_some(), |d| {
+                        d.w_auto().px_2().gap_1().child("공유 중")
+                    })
                     .when(self.sharing.is_some(), |d| {
                         d.text_color(rgb(0x137454)).bg(rgb(0xe5f8f0))
                     })
@@ -136,37 +168,52 @@ impl Studio {
                         }
                     })),
                 )
-                .child(
-                    button(
-                        "writer",
-                        if self.assistant.is_some() {
-                            "대사 목록"
-                        } else {
-                            "✦  AI 대사 추천"
-                        },
-                        true,
-                    )
-                    .on_click(cx.listener(|s, _, w, cx| s.toggle_assistant(w, cx))),
-                )
             })
             .child(
-                button("open", "", false)
-                    .child(icon(IconName::FolderOpen))
-                    .child("영상 열기")
-                    .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
+                tool(
+                    "open",
+                    "영상 열기",
+                    icon(IconName::FolderOpen).size(px(18.)),
+                )
+                .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
             )
             .when(self.duration > 0, |d| {
                 d.child(
-                    button("import", "대사 불러오기", false)
-                        .on_click(cx.listener(|s, _, w, cx| s.choose(true, w, cx))),
+                    tool(
+                        "import",
+                        "대사 불러오기",
+                        icon(IconName::ArrowDown).size(px(18.)),
+                    )
+                    .on_click(cx.listener(|s, _, w, cx| s.choose(true, w, cx))),
                 )
             })
             .when(!self.cues.is_empty(), |d| {
                 d.child(
-                    button("export", "", false)
-                        .child(icon(IconName::ArrowUp))
-                        .child("내보내기")
-                        .on_click(cx.listener(|s, _, _, cx| s.export(cx))),
+                    tool(
+                        "export",
+                        "대사 내보내기",
+                        icon(IconName::ArrowUp).size(px(18.)),
+                    )
+                    .on_click(cx.listener(|s, _, _, cx| s.export(cx))),
+                )
+            })
+            .when(self.duration > 0 && platform::AI, |d| {
+                d.child(
+                    button("writer", "", false)
+                        .bg(rgb(PALE))
+                        .text_color(rgb(ACCENT))
+                        .hover(|d| d.bg(rgb(ROSE)))
+                        .child(if self.assistant.is_some() {
+                            glyphs::glyph(glyphs::NOTES)
+                        } else {
+                            glyphs::glyph(glyphs::WAND)
+                        })
+                        .child(if self.assistant.is_some() {
+                            "대사 목록"
+                        } else {
+                            "AI 대사 추천"
+                        })
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_assistant(w, cx))),
                 )
             })
     }
@@ -196,15 +243,15 @@ impl Studio {
                         let progress = width * ratio.clamp(0., 1.);
                         let bar =
                             |width| Bounds::new(point(left, center - px(2.)), size(width, px(4.)));
-                        w.paint_quad(fill(bar(width), rgb(0x49505f)).corner_radii(px(2.)));
-                        w.paint_quad(fill(bar(progress), rgb(0x8b9dff)).corner_radii(px(2.)));
+                        w.paint_quad(fill(bar(width), rgb(0x555153)).corner_radii(px(2.)));
+                        w.paint_quad(fill(bar(progress), rgb(0xf5796c)).corner_radii(px(2.)));
                         for mark in marks {
                             w.paint_quad(fill(
                                 Bounds::new(
                                     point(left + width * mark, center - px(5.)),
                                     size(px(2.), px(10.)),
                                 ),
-                                rgb(0xc7d0ff),
+                                rgb(0xffe5e1),
                             ));
                         }
                         w.paint_quad(
@@ -245,7 +292,7 @@ impl Studio {
                 .font_weight(FontWeight::MEDIUM)
                 .child(label)
                 .when(enabled, |d| {
-                    d.cursor_pointer().hover(|d| d.bg(rgb(0x343b4b)))
+                    d.cursor_pointer().hover(|d| d.bg(rgb(0x403e3f)))
                 })
         };
         let mut play = row()
@@ -260,16 +307,16 @@ impl Studio {
         if enabled {
             play = play
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(0xc6d1ff)))
+                .hover(|d| d.bg(rgb(0xffe5df)))
                 .on_click(cx.listener(|s, _, _, cx| s.toggle(cx)));
         }
         column()
             .flex_shrink_0()
             .px_6()
-            .pb_5()
-            .pt_2()
-            .gap_2()
-            .bg(rgb(0x1b202b))
+            .pb_3()
+            .pt_1()
+            .gap_1()
+            .bg(rgb(0x242324))
             .text_color(rgb(WHITE))
             .when(!enabled, |d| d.opacity(0.45))
             .child(self.track_bar(cx))
@@ -281,8 +328,8 @@ impl Studio {
                             .gap_2()
                             .flex_1()
                             .child(time(self.position))
-                            .child(div().text_color(rgb(0x858e9d)).child("/"))
-                            .child(time(self.duration).text_color(rgb(0xaab3c5))),
+                            .child(div().text_color(rgb(0x938e8c)).child("/"))
+                            .child(time(self.duration).text_color(rgb(0xb8b4b2))),
                     )
                     .child(
                         row()
@@ -305,10 +352,10 @@ impl Studio {
                                 .rounded_md()
                                 .px_3()
                                 .h(px(29.))
-                                .bg(rgb(0x303746))
+                                .bg(rgb(0x373537))
                                 .child(format!("{}×", self.speed))
                                 .when(enabled, |d| {
-                                    d.cursor_pointer().hover(|d| d.bg(rgb(0x424c60))).on_click(
+                                    d.cursor_pointer().hover(|d| d.bg(rgb(0x4e494b))).on_click(
                                         cx.listener(|s, _, _, cx| {
                                             let speeds = [0.5, 0.75, 1., 1.25, 1.5, 2.];
                                             let i = speeds
@@ -339,7 +386,7 @@ impl Studio {
             .items_center()
             .justify_center()
             .gap_4()
-            .bg(rgb(0x10131b));
+            .bg(rgb(0x1a191a));
         if let Some(player) = self.player.clone() {
             stage = stage
                 .child(canvas(move |b, _, _| player.layout(b), |_, _, _, _| {}).size_full())
@@ -349,8 +396,8 @@ impl Studio {
             stage = stage
                 .bg(linear_gradient(
                     155.,
-                    linear_color_stop(rgb(0x252e48), 0.),
-                    linear_color_stop(rgb(0x10131d), 1.),
+                    linear_color_stop(rgb(0x373334), 0.),
+                    linear_color_stop(rgb(0x1a191a), 1.),
                 ))
                 .child(
                     row().gap(px(5.)).mb_3().children(
@@ -364,7 +411,7 @@ impl Studio {
                                 .w(px(5.))
                                 .h(px(h))
                                 .rounded_full()
-                                .bg(rgb(0xa8b5ff))
+                                .bg(rgb(0xf18b80))
                                 .opacity(1. - (i as f32 - 6.).abs() * 0.115)
                         }),
                     ),
@@ -375,7 +422,7 @@ impl Studio {
                         .text_color(rgb(WHITE))
                         .child("영상을 여기에 놓으세요"),
                 )
-                .child(div().text_color(rgb(0xb3bdd1)).text_size(px(14.)).child(
+                .child(div().text_color(rgb(0xc4bfbe)).text_size(px(14.)).child(
                     platform::shortcut(
                         "MP4, MOV 등 Mac에서 재생 가능한 영상",
                         "H.264 / AAC 형식의 MP4 권장",
@@ -390,7 +437,7 @@ impl Studio {
                         .child("영상 선택")
                         .child(
                             div()
-                                .text_color(rgb(0xd8dfff))
+                                .text_color(rgb(0xffe6df))
                                 .child(platform::shortcut("⌘ O", "Ctrl+O")),
                         )
                         .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
@@ -435,13 +482,13 @@ impl Studio {
                     .gap_3()
                     .mb_1()
                     .when(current, |d| d.bg(rgb(PALE)))
-                    .when(!current, |d| d.hover(|d| d.bg(rgb(0xf6f7fa))))
+                    .when(!current, |d| d.hover(|d| d.bg(rgb(0xf6f5f3))))
                     .child(
                         time(ms)
                             .id(("stamp", i))
                             .mt(px(1.))
                             .cursor_pointer()
-                            .text_color(rgb(BLUE))
+                            .text_color(rgb(ACCENT))
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 s.pause();
                                 s.seek(ms, cx)
@@ -453,8 +500,9 @@ impl Studio {
                             .flex_1()
                             .min_w_0()
                             .cursor_text()
-                            .line_height(px(22.))
-                            .when(editing, |d| d.text_color(rgb(BLUE)))
+                            .text_size(px(15.))
+                            .line_height(px(24.))
+                            .when(editing, |d| d.text_color(rgb(ACCENT)))
                             .child(if cue.text.is_empty() {
                                 "작성 중…".to_string()
                             } else {
@@ -482,7 +530,7 @@ impl Studio {
                 .child(
                     row()
                         .gap_3()
-                        .child(time(ms).text_color(rgb(BLUE)))
+                        .child(time(ms).text_color(rgb(ACCENT)))
                         .child(bold().child("대사 편집"))
                         .child(div().flex_1())
                         .child(
@@ -511,7 +559,7 @@ impl Studio {
                     div()
                         .w_full()
                         .border_1()
-                        .border_color(rgb(0x98a8fb))
+                        .border_color(rgb(0xe7aaa3))
                         .rounded_lg()
                         .p_2()
                         .child(Input::new(&edit.input).appearance(false).h(px(92.))),
@@ -542,12 +590,15 @@ impl Studio {
         } else {
             panel = panel.child(
                 button("new", "", true)
-                    .h(px(44.))
+                    .h(px(38.))
+                    .bg(rgb(PALE))
+                    .text_color(rgb(ACCENT))
+                    .hover(|d| d.bg(rgb(ROSE)))
                     .child(icon(IconName::Plus))
                     .child("현재 시각에 대사 추가")
                     .child(
                         div()
-                            .text_color(rgb(0xd8dfff))
+                            .text_color(rgb(ACCENT))
                             .child(platform::shortcut("⌘↵", "Ctrl+Enter")),
                     )
                     .on_click(cx.listener(|s, _, w, cx| s.edit_at(None, w, cx))),
@@ -567,7 +618,7 @@ impl Studio {
             .bg(rgb(WHITE))
             .child(
                 row()
-                    .h(px(58.))
+                    .h(px(54.))
                     .flex_shrink_0()
                     .px_5()
                     .gap_2()
@@ -575,11 +626,9 @@ impl Studio {
                     .border_color(rgb(BORDER))
                     .child(bold().text_size(px(17.)).child("대사"))
                     .child(
-                        bold()
-                            .px_2()
-                            .rounded_md()
-                            .text_color(rgb(BLUE))
-                            .bg(rgb(PALE))
+                        div()
+                            .text_color(rgb(MUTED))
+                            .text_size(px(13.))
                             .child(self.cues.len().to_string()),
                     )
                     .child(div().flex_1())
@@ -623,7 +672,7 @@ impl Render for Studio {
         } else if self.player.is_some() && self.duration == 0 {
             "영상 여는 중…"
         } else if self.duration > 0 {
-            "SQLite 보관함에 자동 저장"
+            "자동 저장됨"
         } else {
             "영상을 열면 작업을 시작할 수 있어요"
         };
@@ -675,21 +724,21 @@ impl Render for Studio {
             )
             .child(
                 row()
-                    .h(px(37.))
+                    .h(px(31.))
                     .flex_shrink_0()
                     .px_5()
                     .gap_2()
                     .border_t_1()
                     .border_color(rgb(BORDER))
                     .text_size(px(12.))
-                    .bg(rgb(0xf8f9fb))
+                    .bg(rgb(0xfaf9f8))
                     .text_color(rgb(MUTED))
                     .child(div().rounded_full().size(px(7.)).bg(rgb(if self.dirty {
                         0xbd3e48
                     } else if self.duration > 0 {
                         0x31a77e
                     } else {
-                        0x949baa
+                        0x9b9794
                     })))
                     .child(div().flex_1().truncate().child(status.to_string()))
                     .when(
@@ -704,7 +753,7 @@ impl Render for Studio {
                                 div()
                                     .id("restore")
                                     .cursor_pointer()
-                                    .text_color(rgb(BLUE))
+                                    .text_color(rgb(ACCENT))
                                     .child(platform::shortcut("삭제 취소  ⌘Z","삭제 취소  Ctrl+Z"))
                                     .on_click(cx.listener(|s, _, _, cx| s.undo_remove(cx))),
                             )

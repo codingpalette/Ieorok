@@ -1,6 +1,15 @@
+use super::glyphs::*;
 use super::*;
-use crate::{desk::Desk, notes::Scope};
-use gpui_component::text::TextView;
+use gpui_component::{
+    button::{Button, ButtonVariants},
+    menu::{DropdownMenu, PopupMenuItem},
+    text::TextView,
+};
+
+use crate::{
+    desk::{Desk, Editor},
+    notes::Scope,
+};
 pub(super) fn label(s: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(13.))
@@ -14,192 +23,218 @@ fn name(title: &str) -> String {
         title.into()
     }
 }
+
 impl Studio {
-    pub(super) fn desk_view(&self, d: &Desk, w: &mut Window, cx: &mut Context<Self>) -> Div {
-        let mut scopes = vec![
-            (Scope::All, "모든 노트".to_string()),
-            (Scope::Videos, "영상 노트".into()),
-            (Scope::Trash, "휴지통".into()),
-        ];
-        if !platform::VIDEO {
-            scopes.retain(|(s, _)| *s != Scope::Videos);
-        }
-        scopes.extend(
-            d.folders
-                .iter()
-                .map(|(id, name)| (Scope::Folder(*id), name.clone())),
-        );
-        let folders = column()
-            .id("folders")
-            .min_h_0()
-            .max_h(relative(0.33))
-            .overflow_y_scroll()
-            .gap_1()
-            .children(scopes.iter().enumerate().map(|(i, (scope, title))| {
-                let scope = *scope;
-                let active = scope == d.scope;
-                row()
-                    .id(("folder", i))
-                    .flex_shrink_0()
-                    .h(px(32.))
-                    .gap_2()
-                    .px_2()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .when(active, |x| x.bg(rgb(0xe5e9ff)).text_color(rgb(BLUE)))
-                    .when(!active, |x| x.hover(|x| x.bg(rgb(PALE))))
-                    .child(icon(if scope == Scope::Trash {
-                        IconName::Delete
-                    } else {
-                        IconName::FolderOpen
-                    }))
-                    .child(div().truncate().child(title.clone()))
-                    .on_click(cx.listener(move |s, _, w, cx| s.filter(scope, w, cx)))
-            }));
-        let list = column()
-            .flex_1()
-            .min_h_0()
-            .id("note-list")
-            .overflow_y_scroll()
-            .gap_1()
-            .children(d.items.iter().enumerate().map(|(i, n)| {
-                let id = n.id.clone();
-                let active = d.editor.as_ref().is_some_and(|e| e.note.id == id);
-                column()
-                    .id(("note", i))
-                    .p_3()
-                    .flex_shrink_0()
-                    .rounded_md()
-                    .gap_1()
-                    .cursor_pointer()
-                    .when(active, |x| {
-                        x.bg(rgb(WHITE)).border_1().border_color(rgb(0xd4dbfc))
-                    })
-                    .when(!active, |x| x.hover(|x| x.bg(rgb(0xeef0f6))))
-                    .child(bold().truncate().child(if n.kind == "video" {
-                        format!("▶  {}", name(&n.title))
-                    } else {
-                        name(&n.title)
-                    }))
-                    .child(
-                        label(if n.body.is_empty() {
-                            "내용 없음".to_string()
-                        } else {
-                            n.body.split_whitespace().collect::<Vec<_>>().join(" ")
-                        })
-                        .truncate(),
-                    )
-                    .on_click(cx.listener(move |s, _, w, cx| s.select_note(&id, w, cx)))
-            }));
-        let sidebar = column()
-            .w(px(252.))
-            .flex_shrink_0()
-            .py_4()
-            .px_3()
-            .gap_3()
-            .border_r_1()
-            .border_color(rgb(BORDER))
-            .bg(rgb(0xf6f7fb))
-            .child(
-                row()
-                    .gap_2()
-                    .px_2()
-                    .child(logo())
-                    .child(bold().text_size(px(19.)).child("이어록"))
-                    .child(div().flex_1())
-                    .when(platform::AI, |bar| {
-                        bar.child(
-                            button(
-                                "share-notes",
-                                if self.sharing.is_some() {
-                                    "공유 중"
-                                } else {
-                                    "MCP"
-                                },
-                                self.sharing.is_some(),
-                            )
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                if let Some(d) = &mut s.desk {
-                                    if let Some(e) = &mut d.editor {
-                                        e.ai = None;
+    fn focus_button(&self, d: &Desk, cx: &mut Context<Self>) -> Stateful<Div> {
+        tool(
+            "focus-mode",
+            if d.focused {
+                "목록 보기"
+            } else {
+                platform::shortcut("집중 모드  ⇧ ⌘ F", "집중 모드  Ctrl+Shift+F")
+            },
+            icon(if d.focused {
+                IconName::PanelLeftOpen
+            } else {
+                IconName::PanelLeftClose
+            })
+            .size(px(18.)),
+        )
+        .on_click(cx.listener(|s, _, _, cx| s.toggle_focus_mode(cx)))
+    }
+
+    fn note_header(&self, d: &Desk, e: &Editor, cx: &mut Context<Self>) -> Div {
+        let folder = d
+            .folders
+            .iter()
+            .find(|(id, _)| Some(*id) == e.note.folder)
+            .map_or("폴더 이동", |(_, name)| name.as_str());
+        let preview = e.preview;
+        let trashed = e.note.trashed;
+        let studio = cx.weak_entity();
+        let menu = Button::new("more")
+            .ghost()
+            .icon(IconName::Ellipsis)
+            .tooltip("더 보기")
+            .dropdown_menu_with_anchor(Corner::TopRight, move |mut menu, _, _| {
+                let copy = studio.clone();
+                let export = studio.clone();
+                let trash = studio.clone();
+                if !trashed {
+                    menu = menu.item(
+                        PopupMenuItem::new("노트 링크 복사")
+                            .icon(IconName::Copy)
+                            .on_click(move |_, _, cx| {
+                                _ = copy.update(cx, |s, cx| {
+                                    if let Some(d) = s.desk.as_mut()
+                                        && let Some(e) = &d.editor
+                                    {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            e.note.link(),
+                                        ));
+                                        d.error = "노트 링크를 복사했어요.".into();
+                                        cx.notify();
                                     }
-                                    d.sharing_panel = !d.sharing_panel;
-                                    cx.notify();
-                                }
-                            })),
-                        )
+                                });
+                            }),
+                    );
+                }
+                menu.item(
+                    PopupMenuItem::new("Markdown 내보내기")
+                        .icon(IconName::ArrowUp)
+                        .on_click(move |_, _, cx| {
+                            _ = export.update(cx, |s, cx| s.export_note(cx));
+                        }),
+                )
+                .separator()
+                .item(
+                    PopupMenuItem::new(if trashed {
+                        "복원"
+                    } else {
+                        "휴지통으로 이동"
+                    })
+                    .icon(if trashed {
+                        IconName::Undo
+                    } else {
+                        IconName::Delete
+                    })
+                    .on_click(move |_, w, cx| {
+                        _ = trash.update(cx, |s, cx| s.change_note(true, None, w, cx));
                     }),
-            )
-            .child(
-                row()
-                    .gap_2()
-                    .child(
-                        button("new", "＋ 새 노트", true)
-                            .flex_1()
-                            .on_click(cx.listener(|s, _, w, cx| s.new_note(w, cx))),
+                )
+            });
+        row()
+            .h(px(60.))
+            .px(px(18.))
+            .gap_1()
+            .flex_shrink_0()
+            .child(self.focus_button(d, cx))
+            .when(!trashed, |r| {
+                let studio = cx.weak_entity();
+                let folders = d.folders.clone();
+                let current = e.note.folder;
+                r.child(
+                    Button::new("move")
+                        .ghost()
+                        .compact()
+                        .icon(IconName::Folder)
+                        .label(crate::writer::clip(folder, 14))
+                        .text_color(rgb(MUTED))
+                        .text_size(px(13.))
+                        .tooltip("폴더 이동")
+                        .dropdown_menu(move |mut menu, _, _| {
+                            let create = studio.clone();
+                            menu = menu.max_h(px(300.)).scrollable(true).item(
+                                PopupMenuItem::new("새 폴더로 이동…")
+                                    .icon(IconName::Plus)
+                                    .on_click(move |_, w, cx| {
+                                        _ = create.update(cx, |s, cx| {
+                                            if let Some(d) = &mut s.desk {
+                                                d.focused = false;
+                                                d.adding_folder = false;
+                                            }
+                                            s.toggle_folder_input(w, cx);
+                                            if let Some(e) =
+                                                s.desk.as_mut().and_then(|d| d.editor.as_mut())
+                                            {
+                                                e.move_to_new = true;
+                                            }
+                                        });
+                                    }),
+                            );
+                            if !folders.is_empty() {
+                                menu = menu.separator();
+                            }
+                            for (id, name) in &folders {
+                                let target = Some(*id);
+                                let owner = studio.clone();
+                                menu = menu.item(
+                                    PopupMenuItem::new(name.clone())
+                                        .checked(target == current)
+                                        .on_click(move |_, w, cx| {
+                                            if target != current {
+                                                _ = owner.update(cx, |s, cx| {
+                                                    s.change_note(false, target, w, cx)
+                                                });
+                                            }
+                                        }),
+                                );
+                            }
+                            if current.is_some() {
+                                let owner = studio.clone();
+                                menu = menu.separator().item(
+                                    PopupMenuItem::new("폴더에서 빼기").on_click(
+                                        move |_, w, cx| {
+                                            _ = owner.update(cx, |s, cx| {
+                                                s.change_note(false, None, w, cx)
+                                            });
+                                        },
+                                    ),
+                                );
+                            }
+                            menu
+                        }),
+                )
+            })
+            .when(trashed, |r| r.child(label("휴지통")))
+            .child(div().flex_1())
+            .when(!trashed, |r| {
+                r.child(
+                    tool(
+                        "preview",
+                        if preview { "편집" } else { "미리보기" },
+                        if preview {
+                            glyph(COMPOSE)
+                        } else {
+                            icon(IconName::Eye).size(px(18.))
+                        },
                     )
-                    .when(platform::VIDEO, |bar| {
-                        bar.child(
-                            button("video", "영상 열기", false)
-                                .flex_1()
-                                .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
-                        )
-                    }),
-            )
-            .child(Input::new(&d.search).w_full())
-            .child(folders)
-            .child(
-                row()
-                    .gap_1()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .child(Input::new(&d.new_folder).w_full()),
+                    .when(preview, |d| d.text_color(rgb(ACCENT)).bg(rgb(PALE)))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if let Some(e) = s.desk.as_mut().and_then(|d| d.editor.as_mut()) {
+                            e.preview = !e.preview;
+                            cx.notify()
+                        }
+                    })),
+                )
+            })
+            .when(!trashed && platform::AI, |r| {
+                r.child(
+                    tool(
+                        "ai-open",
+                        platform::shortcut("노트 AI  ⌘ J", "노트 AI  Ctrl+J"),
+                        glyph(WAND).size(px(19.)),
                     )
-                    .child(
-                        button("new-folder", "추가", false)
-                            .on_click(cx.listener(|s, _, w, cx| s.create_folder(w, cx))),
-                    ),
-            )
-            .child(
-                row()
-                    .justify_between()
-                    .px_2()
-                    .child(label(format!("노트 {}개", d.items.len())))
-                    .child(
-                        div()
-                            .id("refresh")
-                            .cursor_pointer()
-                            .child(label("새로고침"))
-                            .on_click(cx.listener(|s, _, w, cx| {
-                                if let Some(d) = &s.desk {
-                                    s.filter(d.scope, w, cx)
-                                }
-                            })),
-                    ),
-            )
-            .child(list);
-        #[cfg(windows)]
-        let sidebar = sidebar.child(
-            button(
-                "check-updates",
-                if self.checking {
-                    "업데이트 확인 중…"
-                } else {
-                    "업데이트 확인"
-                },
-                false,
-            )
-            .on_click(cx.listener(|s, _, w, cx| s.check_windows(true, w, cx))),
-        );
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_companion(w, cx))),
+                )
+            })
+            .when(trashed, |r| {
+                r.child(
+                    button("restore-note", "복원", false)
+                        .on_click(cx.listener(|s, _, w, cx| s.change_note(true, None, w, cx))),
+                )
+            })
+            .child(menu)
+    }
+
+    pub(super) fn desk_view(&self, d: &Desk, w: &mut Window, cx: &mut Context<Self>) -> Div {
+        let compact = w.viewport_size().width < px(1080.);
+        let ai = d.editor.as_ref().is_some_and(|e| e.ai.is_some());
+        let frame = row()
+            .size_full()
+            .when(!d.focused && !ai, |r| {
+                r.child(self.navigation(d, if compact { 166. } else { 188. }, cx))
+            })
+            .when(!d.focused, |r| {
+                r.child(self.note_list(d, if compact { 222. } else { 258. }, cx))
+            });
         let mut pane = column().flex_1().min_w_0().h_full();
         if d.sharing_panel {
             let active = self.sharing.is_some();
             pane=pane.child(column().px_5().py_3().gap_2().bg(rgb(PALE)).flex_shrink_0()
                 .child(bold().child("로컬 MCP  ·  노트 보관함"))
                 .child(label("공유 중에는 이 기기의 같은 사용자로 실행된 앱에서 휴지통을 제외한 전체 노트를 검색하고 읽을 수 있어요. 영상 화면으로 가면 공유가 끝나요."))
-                .child(row().gap_2()
+                .child(row().flex_wrap().gap_2()
                     .child(button("share-toggle",if active{"공유 종료"}else{"읽기 공유 시작"},true).on_click(cx.listener(|s,_,w,cx|s.toggle_share(w,cx))))
                     .when(active,|bar|bar.child(button("write-toggle",if d.writable{"쓰기 중지"}else{"생성·수정 허용"},false)
                         .on_click(cx.listener(|s,_,_,cx|{if let Some(d)=&mut s.desk{d.writable = !d.writable;cx.notify()}}))))
@@ -209,109 +244,10 @@ impl Studio {
         }
         if let Some(e) = &d.editor {
             if let Some(a) = &e.ai {
-                return row()
-                    .size_full()
-                    .child(sidebar.h_full())
-                    .child(self.companion_view(d, e, a, w, cx));
+                return frame.child(self.companion_view(d, e, a, w, cx));
             }
             let preview = e.preview || e.note.trashed;
-            let folder = d
-                .folders
-                .iter()
-                .find(|(id, _)| Some(*id) == e.note.folder)
-                .map_or("미분류", |(_, n)| n.as_str());
-            let header = row()
-                .px_5()
-                .h(px(62.))
-                .gap_2()
-                .flex_shrink_0()
-                .border_b_1()
-                .border_color(rgb(BORDER))
-                .child(label(folder.to_owned()).truncate().flex_1().min_w_0())
-                .when(platform::AI && !e.note.trashed, |bar| {
-                    bar.child(
-                        button("ai-open", "✦ AI", true)
-                            .on_click(cx.listener(|s, _, w, cx| s.toggle_companion(w, cx))),
-                    )
-                })
-                .when(!e.note.trashed, |bar| {
-                    bar.child(
-                        button("copy-link", "링크 복사", false).on_click(cx.listener(
-                            |s, _, _, cx| {
-                                if let Some(d) = &mut s.desk
-                                    && let Some(e) = &d.editor
-                                {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(e.note.link()));
-                                    d.error =
-                                        "노트 링크를 복사했어요. 다른 노트 본문에 붙여넣으세요."
-                                            .into();
-                                    cx.notify();
-                                }
-                            },
-                        )),
-                    )
-                    .child(button("move", "폴더 이동", false).on_click(cx.listener(
-                        |s, _, _, cx| {
-                            if let Some(e) = s.desk.as_mut().and_then(|d| d.editor.as_mut()) {
-                                e.moving = !e.moving;
-                                cx.notify()
-                            }
-                        },
-                    )))
-                    .child(
-                        button("preview", if preview { "편집" } else { "미리보기" }, false)
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                if let Some(e) = s.desk.as_mut().and_then(|d| d.editor.as_mut()) {
-                                    e.preview = !e.preview;
-                                    cx.notify()
-                                }
-                            })),
-                    )
-                })
-                .child(
-                    button("md-export", "내보내기", false)
-                        .on_click(cx.listener(|s, _, _, cx| s.export_note(cx))),
-                )
-                .child(
-                    button(
-                        "trash",
-                        if e.note.trashed {
-                            "복원"
-                        } else {
-                            "휴지통으로"
-                        },
-                        false,
-                    )
-                    .on_click(cx.listener(|s, _, w, cx| s.change_note(true, None, w, cx))),
-                );
-            pane = pane.child(header);
-            if e.moving {
-                pane = pane.child(
-                    column()
-                        .id("moves")
-                        .overflow_y_scroll()
-                        .max_h(px(165.))
-                        .px_5()
-                        .py_2()
-                        .bg(rgb(PALE))
-                        .children(
-                            std::iter::once((None, "미분류".into()))
-                                .chain(d.folders.iter().map(|(i, t)| (Some(*i), t.clone())))
-                                .enumerate()
-                                .map(|(i, (id, t))| {
-                                    div()
-                                        .id(("move-to", i))
-                                        .py_1()
-                                        .cursor_pointer()
-                                        .flex_shrink_0()
-                                        .child(t)
-                                        .on_click(cx.listener(move |s, _, w, cx| {
-                                            s.change_note(false, id, w, cx)
-                                        }))
-                                }),
-                        ),
-                );
-            }
+            pane = pane.child(self.note_header(d, e, cx));
             if e.note.kind == "video" {
                 let connected = e.note.movie.is_some();
                 pane =
@@ -354,7 +290,7 @@ impl Studio {
                                     .id(("cue-link", i))
                                     .gap_3()
                                     .flex_shrink_0()
-                                    .child(time(ms).text_color(rgb(BLUE)))
+                                    .child(time(ms).text_color(rgb(ACCENT)))
                                     .child(div().truncate().min_w_0().child(c.text.clone()))
                                     .when(connected && !e.note.trashed, |r| {
                                         r.cursor_pointer().hover(|r| r.bg(rgb(PALE))).on_click(
@@ -367,13 +303,31 @@ impl Studio {
                     );
                 }
             }
-            let mut page = column().flex_1().min_h_0().p_6().gap_4();
+            let mut page = column()
+                .w_full()
+                .max_w(px(780.))
+                .flex_1()
+                .min_h_0()
+                .px(px(if compact { 32. } else { 52. }))
+                .pt(px(if e.note.kind == "video" || d.sharing_panel {
+                    12.
+                } else {
+                    32.
+                }))
+                .gap(px(14.));
             if preview {
                 page = page
-                    .child(bold().text_size(px(25.)).child(name(&e.note.title)))
+                    .child(
+                        bold()
+                            .text_size(px(29.))
+                            .line_height(px(40.))
+                            .child(name(&e.note.title)),
+                    )
                     .child(
                         div()
                             .id("read-note")
+                            .text_size(px(16.))
+                            .line_height(px(28.))
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
@@ -385,21 +339,30 @@ impl Studio {
             } else {
                 page = page
                     .child(
-                        div()
-                            .text_size(px(25.))
-                            .child(Input::new(&e.title).w_full().appearance(false)),
+                        Input::new(&e.title)
+                            .appearance(false)
+                            .w_full()
+                            .p_0()
+                            .h(px(43.))
+                            .flex_shrink_0()
+                            .text_size(px(29.))
+                            .line_height(px(39.))
+                            .font_weight(FontWeight::BOLD),
                     )
-                    .child(div().h(px(1.)).bg(rgb(BORDER)))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .child(Input::new(&e.body).appearance(false).size_full()),
+                        div().flex_1().min_h_0().child(
+                            Input::new(&e.body)
+                                .appearance(false)
+                                .p_0()
+                                .text_size(px(16.))
+                                .line_height(px(28.))
+                                .size_full(),
+                        ),
                     );
             }
-            pane = pane.child(page);
+            pane = pane.child(column().flex_1().min_h_0().items_center().child(page));
             let tags = crate::search::tags(&e.note.body);
-            if !e.note.trashed && (!tags.is_empty() || !d.links.is_empty()) {
+            if !d.focused && !e.note.trashed && (!tags.is_empty() || !d.links.is_empty()) {
                 pane = pane.child(
                     row()
                         .id("links")
@@ -415,7 +378,7 @@ impl Studio {
                                 .py_1()
                                 .rounded_md()
                                 .bg(rgb(PALE))
-                                .text_color(rgb(BLUE))
+                                .text_color(rgb(ACCENT))
                                 .cursor_pointer()
                                 .flex_shrink_0()
                                 .child(tag.clone())
@@ -426,7 +389,7 @@ impl Studio {
                             div()
                                 .id(("linked", i))
                                 .flex_shrink_0()
-                                .text_color(rgb(BLUE))
+                                .text_color(rgb(ACCENT))
                                 .cursor_pointer()
                                 .child(title.clone())
                                 .on_click(cx.listener(move |s, _, w, cx| s.select_note(&id, w, cx)))
@@ -434,35 +397,69 @@ impl Studio {
                 );
             }
         } else {
-            pane = pane.child(
-                column()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .gap_3()
-                    .child(bold().text_size(px(22.)).child(if !d.query.is_empty() {
-                        "검색 결과가 없어요"
-                    } else if d.scope == Scope::Trash {
-                        "휴지통이 비어 있어요"
-                    } else {
-                        "첫 노트를 작성해 보세요"
-                    }))
-                    .child(label(platform::shortcut(
-                        "⌘ N   새 노트       ⌘ O   영상 열기",
-                        "Ctrl+N   새 노트     Ctrl+O   영상 열기     Ctrl+/   단축키",
-                    ))),
-            );
+            pane = pane
+                .child(row().h(px(60.)).px_4().child(self.focus_button(d, cx)))
+                .child(
+                    column()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .gap_3()
+                        .child(
+                            div().text_color(rgb(0xc9c3bf)).child(
+                                if d.scope == Scope::Trash {
+                                    icon(IconName::Delete)
+                                } else if d.scope == Scope::Videos {
+                                    glyph(FILM)
+                                } else if d.query.is_empty() {
+                                    glyph(COMPOSE)
+                                } else {
+                                    icon(IconName::Search)
+                                }
+                                .size(px(38.)),
+                            ),
+                        )
+                        .child(bold().text_size(px(20.)).child(if !d.query.is_empty() {
+                            "검색 결과가 없어요"
+                        } else if d.scope == Scope::Trash {
+                            "휴지통이 비어 있어요"
+                        } else {
+                            if d.scope == Scope::Videos {
+                                "영상을 열어 대사를 기록하세요"
+                            } else {
+                                "새 노트를 작성해 보세요"
+                            }
+                        }))
+                        .when(d.scope != Scope::Trash, |v| {
+                            v.child(
+                                row()
+                                    .gap_2()
+                                    .when(d.scope != Scope::Videos, |r| {
+                                        r.child(
+                                            button("create-first", "새 노트", true).on_click(
+                                                cx.listener(|s, _, w, cx| s.new_note(w, cx)),
+                                            ),
+                                        )
+                                    })
+                                    .child(
+                                        button("open-first", "영상 열기", d.scope == Scope::Videos)
+                                            .on_click(
+                                                cx.listener(|s, _, w, cx| s.choose(false, w, cx)),
+                                            ),
+                                    ),
+                            )
+                        })
+                        .pb(px(60.)),
+                );
         }
         let status = if !d.error.is_empty() {
             d.error.clone()
-        } else if let Some(e) = &d.editor {
-            format!(
-                "이 기기에 자동 저장   ·   {}자   ·   {}  Markdown 내보내기",
-                e.note.body.chars().count(),
-                platform::shortcut("⌘ E", "Ctrl+E")
-            )
+        } else if !d.focused
+            && let Some(e) = &d.editor
+        {
+            format!("{}자", e.note.body.chars().count())
         } else {
-            "로컬 보관함".into()
+            String::new()
         };
         let status = if self.sharing.is_some() {
             format!(
@@ -476,12 +473,15 @@ impl Studio {
         } else {
             status
         };
-        row().size_full().child(sidebar.h_full()).child(
+        if status.is_empty() {
+            return frame.child(pane);
+        }
+        frame.child(
             pane.child(
                 label(status)
                     .flex_shrink_0()
-                    .border_t_1()
-                    .border_color(rgb(BORDER))
+                    .text_size(px(12.))
+                    .text_right()
                     .px_5()
                     .py_3()
                     .when(self.dirty, |x| x.text_color(rgb(0xbd3e48))),

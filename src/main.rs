@@ -525,8 +525,17 @@ impl Studio {
         if self.desk.is_some() {
             match key.key.as_str() {
                 "j" if cmd && platform::AI => self.toggle_companion(window, cx),
+                "f" if cmd && key.modifiers.shift => self.toggle_focus_mode(cx),
+                "escape" if self.desk.as_ref().is_some_and(|d| d.adding_folder) => {
+                    self.toggle_folder_input(window, cx)
+                }
+                "escape" if self.desk.as_ref().is_some_and(|d| d.focused) => {
+                    self.toggle_focus_mode(cx)
+                }
                 "f" if cmd => {
-                    if let Some(d) = &self.desk {
+                    if let Some(d) = &mut self.desk {
+                        d.focused = false;
+                        cx.notify();
                         d.search.update(cx, |v, cx| v.focus(window, cx))
                     }
                 }
@@ -612,10 +621,11 @@ fn main() {
         return;
     }
     Application::new()
-        .with_assets(gpui_component_assets::Assets)
+        .with_assets(ui::glyphs::Assets)
         .run(|cx| {
             gpui_component::init(cx);
             Theme::change(ThemeMode::Light, None, cx);
+            ui::apply_theme(cx);
             menu::install(cx);
             cx.on_window_closed(|cx| cx.quit()).detach();
             let bounds = Bounds::centered(None, size(px(1180.), px(730.)), cx);

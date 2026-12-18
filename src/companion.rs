@@ -79,7 +79,8 @@ impl Studio {
         }
         d.sharing_panel = false;
         if e.ai.take().is_none() {
-            e.moving = false;
+            d.adding_folder = false;
+            e.move_to_new = false;
             let ask = cx.new(|cx| {
                 InputState::new(w, cx)
                     .multi_line(true)

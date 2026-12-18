@@ -22,7 +22,7 @@ impl Studio {
             return self.bot_picker(p, cx);
         }
         let header = row()
-            .h(px(58.))
+            .h(px(54.))
             .flex_shrink_0()
             .border_b_1()
             .border_color(rgb(BORDER))
@@ -35,7 +35,7 @@ impl Studio {
             }))
             .child(
                 time(p.ms)
-                    .text_color(rgb(BLUE))
+                    .text_color(rgb(ACCENT))
                     .bg(rgb(PALE))
                     .px_2()
                     .py_1()
@@ -50,7 +50,7 @@ impl Studio {
                 )
             })
             .child(
-                button("writer-close", "닫기", false)
+                tool("writer-close", "닫기", icon(IconName::Close))
                     .on_click(cx.listener(|s, _, w, cx| s.close_assistant(w, cx))),
             );
         let mut view = column()
@@ -70,7 +70,7 @@ impl Studio {
             .flex_shrink_0()
             .w_full()
             .h(px(100.))
-            .bg(rgb(0x151b2c))
+            .bg(rgb(0x242324))
             .rounded_lg()
             .overflow_hidden()
             .justify_center();
@@ -98,8 +98,8 @@ impl Studio {
                         .border_color(rgb(BORDER))
                         .p_3()
                         .cursor_pointer()
-                        .hover(|d| d.bg(rgb(PALE)).border_color(rgb(BLUE)))
-                        .child(bold().text_color(rgb(BLUE)).child((i + 1).to_string()))
+                        .hover(|d| d.bg(rgb(PALE)).border_color(rgb(ACCENT)))
+                        .child(bold().text_color(rgb(ACCENT)).child((i + 1).to_string()))
                         .child(
                             div()
                                 .flex_1()
@@ -107,7 +107,7 @@ impl Studio {
                                 .line_height(px(22.))
                                 .child(text.clone()),
                         )
-                        .child(div().text_color(rgb(BLUE)).child("＋"))
+                        .child(div().text_color(rgb(ACCENT)).child("＋"))
                         .on_click(cx.listener(move |s, _, w, cx| s.use_response(i, w, cx)))
                 }))
                 .child(
@@ -137,6 +137,7 @@ impl Studio {
                         },
                         false,
                     )
+                    .bg(rgb(WHITE))
                     .on_click(cx.listener(|s, _, w, cx| {
                         if let Some(p) = &mut s.assistant {
                             p.preview = !p.preview;
@@ -147,8 +148,9 @@ impl Studio {
                     })),
                 )
                 .child(
-                    button("copy-prompt", "요청문 복사", false).on_click(cx.listener(
-                        |s, _, _, cx| {
+                    button("copy-prompt", "요청문 복사", false)
+                        .bg(rgb(WHITE))
+                        .on_click(cx.listener(|s, _, _, cx| {
                             if let Some(p) = &mut s.assistant {
                                 cx.write_to_clipboard(ClipboardItem::new_string(
                                     p.request(&s.cues, cx),
@@ -156,12 +158,12 @@ impl Studio {
                                 p.status = "요청문을 복사했어요.".into();
                                 cx.notify();
                             }
-                        },
-                    )),
+                        })),
                 )
                 .when(p.image.is_some(), |d| {
                     d.child(
                         button("copy-scene", "장면 복사", false)
+                            .bg(rgb(WHITE))
                             .on_click(cx.listener(|s, _, _, cx| s.copy_scene(false, cx))),
                     )
                 });
@@ -188,7 +190,7 @@ impl Studio {
                             .line_height(px(23.))
                             .p_3()
                             .rounded_lg()
-                            .bg(rgb(0xf4f6fc))
+                            .bg(rgb(0xf6f5f3))
                             .flex_shrink_0()
                             .child(prompt),
                     );
@@ -196,7 +198,7 @@ impl Studio {
                 let refresh = div()
                     .id("refresh-scene")
                     .cursor_pointer()
-                    .text_color(rgb(BLUE))
+                    .text_color(rgb(ACCENT))
                     .text_size(px(13.))
                     .child(format!("{} 다시 캡처", stamp(self.position)))
                     .on_click(cx.listener(|s, _, w, cx| s.start_assistant(w, cx)));
@@ -243,9 +245,7 @@ impl Studio {
                         ),
                     )
                     .child(Input::new(&p.notes).h(px(65.)).w_full());
-                let guide = hint(
-                    "Grok Bot 열기를 사용하면 붙여넣기 단축키로 장면을 붙여넣고 직접 보내세요.",
-                );
+                let guide = hint("Grok Bot에서는 장면을 붙여넣고 직접 전송하세요.");
                 let nav = row()
                     .flex_shrink_0()
                     .gap_2()
@@ -290,10 +290,10 @@ impl Studio {
             .gap_2()
             .p_4()
             .when(p.responses.is_empty() && !p.mcp_reply, |d| {
-                d.child(hint(self.team_summary(p, 1)).text_color(rgb(BLUE)))
+                d.child(hint(self.team_summary(p, 1)).text_color(rgb(ACCENT)))
             })
             .when(!p.status.is_empty(), |d| {
-                d.child(hint(p.status.clone()).text_color(rgb(BLUE)))
+                d.child(hint(p.status.clone()).text_color(rgb(ACCENT)))
             })
             .child(
                 row()
@@ -381,7 +381,7 @@ impl Studio {
                                 .rounded_lg()
                                 .cursor_pointer()
                                 .hover(|d| d.bg(rgb(PALE)))
-                                .when(active, |d| d.bg(rgb(PALE)).text_color(rgb(BLUE)))
+                                .when(active, |d| d.bg(rgb(PALE)).text_color(rgb(ACCENT)))
                                 .child(bold().flex_1().min_w_0().truncate().child(name.to_owned()))
                                 .when(active, |d| d.child("✓"))
                                 .on_click(cx.listener(move |s, _, w, cx| {
@@ -398,7 +398,7 @@ impl Studio {
                                             .p_2()
                                             .cursor_pointer()
                                             .text_size(px(13.))
-                                            .text_color(rgb(BLUE))
+                                            .text_color(rgb(ACCENT))
                                             .rounded_md()
                                             .hover(|d| d.bg(rgb(PALE)))
                                             .child("수정")
@@ -480,7 +480,7 @@ impl Studio {
             .bg(rgb(WHITE))
             .child(
                 row()
-                    .h(px(58.))
+                    .h(px(54.))
                     .px_5()
                     .flex_shrink_0()
                     .border_b_1()
