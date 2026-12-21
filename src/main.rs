@@ -39,7 +39,7 @@ use gpui_component::{
     input::{InputEvent, InputState},
 };
 use player::Player;
-use script::{Cue, folder, load, markdown, parse_markdown, script_path, write_atomic};
+use script::{Cue, folder, load, markdown, parse_markdown, write_atomic};
 use std::{cell::Cell, fs, io, path::PathBuf, rc::Rc, time::Duration};
 
 actions!(ieorok, [Quit]);
@@ -50,12 +50,18 @@ struct Editing {
     _changes: Subscription,
 }
 
+#[derive(Clone)]
+struct Movie {
+    path: PathBuf,
+    script: PathBuf,
+}
+
 struct Studio {
     #[cfg(any(test, windows))]
     checking: bool,
     desk: Option<desk::Desk>,
     focus: FocusHandle,
-    movie: Option<PathBuf>,
+    movie: Option<Movie>,
     player: Option<Rc<Player>>,
     duration: u64,
     position: u64,
@@ -186,7 +192,10 @@ impl Studio {
             && duration > 0
             && let Some(path) = &self.movie
         {
-            let _ = write_atomic(&folder().join("last"), path.as_os_str().as_encoded_bytes());
+            let _ = write_atomic(
+                &folder().join("last"),
+                path.path.as_os_str().as_encoded_bytes(),
+            );
         }
         self.duration = duration as u64;
         self.position = position;
@@ -216,21 +225,32 @@ impl Studio {
         if !self.finish(window, cx) {
             return;
         }
-        let Ok(mut cues) = load(&script_path(&path)) else {
-            self.message = "저장된 대사를 읽지 못했어요. 파일을 확인해 주세요.".into();
-            cx.notify();
-            return;
-        };
         let Some(player) = Player::open(window, &path) else {
             self.message = "영상 파일을 열 수 없어요.".into();
             cx.notify();
             return;
         };
-        if library::attach(&folder(), &path).is_err() {
+        let Ok(script) = library::attach(&folder(), &path) else {
             self.message = "영상 노트를 저장할 수 없어요.".into();
             cx.notify();
             return;
-        }
+        };
+        let Ok(cues) = load(&script) else {
+            self.message = "저장된 대사를 읽지 못했어요. 파일을 확인해 주세요.".into();
+            cx.notify();
+            return;
+        };
+        self.start_video(Movie { path, script }, player, cues, window, cx);
+    }
+
+    fn start_video(
+        &mut self,
+        movie: Movie,
+        player: Player,
+        mut cues: Vec<Cue>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cues.retain(|cue| !cue.text.trim().is_empty());
         self.close_assistant(window, cx);
         self.sharing = None;
@@ -244,7 +264,7 @@ impl Studio {
         self.undo_delete = None;
         self.scroll = ScrollHandle::new();
         self.message.clear();
-        self.movie = Some(path);
+        self.movie = Some(movie);
         cx.notify();
     }
 
@@ -314,7 +334,7 @@ impl Studio {
             return;
         }
         self.pause();
-        let Some(movie) = self.movie.clone() else {
+        let Some(movie) = self.movie.as_ref().map(|m| m.path.clone()) else {
             return;
         };
         let name = format!(
@@ -350,7 +370,7 @@ impl Studio {
         {
             let result = serde_json::to_vec(&self.cues)
                 .map_err(io::Error::other)
-                .and_then(|bytes| library::save(&script_path(path), &bytes));
+                .and_then(|bytes| library::save(&path.script, &bytes));
             self.dirty = result.is_err();
         }
         !self.dirty

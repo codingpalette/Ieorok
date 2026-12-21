@@ -1,7 +1,5 @@
 use super::*;
-use crate::{
-    Studio, assistant::Picker, automation::Page, player, references, script::script_path, writer,
-};
+use crate::{Studio, assistant::Picker, automation::Page, player, references, writer};
 use async_io::Async;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use futures_lite::{AsyncReadExt, AsyncWriteExt, future};
@@ -302,7 +300,7 @@ impl Studio {
         }
         let sharing = self.sharing.as_mut().ok_or("공유가 꺼져 있어요.")?;
         let video_id = sharing.id.clone();
-        let path = script_path(&movie).with_extension("draft.json");
+        let path = movie.script.with_extension("draft.json");
         let (key, label) = match &req {
             Request::Notes(_) => unreachable!(),
             Request::Info => (None, "영상 정보 조회"),
@@ -327,7 +325,7 @@ impl Studio {
             Request::Info => {
                 let draft = Draft::load(&path).ok();
                 Ok(Reply::info(json!({
-                    "video_id":video_id,"title":movie.file_name().unwrap_or_default().to_string_lossy(),
+                    "video_id":video_id,"title":movie.path.file_name().unwrap_or_default().to_string_lossy(),
                     "duration_ms":duration,"position_ms":self.position,"playing":self.playing,
                     "dialogue_count":self.cues.len(),"step_options_seconds":INTERVALS,
                     "draft_step_seconds":draft.as_ref().filter(|d|!d.rows.is_empty()).map(|d|d.step),
@@ -345,13 +343,12 @@ impl Studio {
                     "frames_ms":times,"layout":"left top/bottom = before, center = requested, right top/bottom = after"});
                 if context {
                     let end = self.cues.partition_point(|c| c.ms < ms);
-                    let notes =
-                        crate::library::text(&script_path(&movie).with_extension("writer.txt"))
-                            .unwrap_or_default();
+                    let notes = crate::library::text(&movie.script.with_extension("writer.txt"))
+                        .unwrap_or_default();
                     data["previous"] = json!(&self.cues[end.saturating_sub(10)..end]);
                     data["notes"] = json!(writer::clip(&notes, 360));
                     data["styles"] = json!(
-                        references::load(&movie)?
+                        references::load(&movie.script)?
                             .into_iter()
                             .filter(|r| r.enabled)
                             .map(|r| r.style)
@@ -360,7 +357,7 @@ impl Studio {
                 }
                 Ok(Reply {
                     data,
-                    capture: Some((movie, times)),
+                    capture: Some((movie.path, times)),
                 })
             }
             Request::Dialogues(a) => {
@@ -372,7 +369,7 @@ impl Studio {
                 ))
             }
             Request::References(_) => Ok(Reply::info(
-                json!({"references":references::load(&movie)?.into_iter().filter(|r|r.enabled).collect::<Vec<_>>()}),
+                json!({"references":references::load(&movie.script)?.into_iter().filter(|r|r.enabled).collect::<Vec<_>>()}),
             )),
             Request::Seek(a) => {
                 if a.ms > duration {

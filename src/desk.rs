@@ -106,13 +106,10 @@ impl Studio {
                 return;
             }
         };
-        let previous = self.movie.as_ref().map(|m| {
-            script_path(m)
-                .file_stem()
-                .unwrap()
-                .to_string_lossy()
-                .to_string()
-        });
+        let previous = self
+            .movie
+            .as_ref()
+            .map(|m| m.script.file_stem().unwrap().to_string_lossy().to_string());
         self.pause();
         self.close_assistant(w, cx);
         self.sharing = None;
@@ -484,7 +481,13 @@ impl Studio {
             return;
         }
         let Some(d) = &mut self.desk else { return };
-        let Some(e) = &d.editor else { return };
+        let Some(e) = d
+            .editor
+            .as_ref()
+            .filter(|e| e.note.kind == "video" && !e.note.trashed)
+        else {
+            return;
+        };
         let Some(path) = e
             .note
             .movie
@@ -492,17 +495,15 @@ impl Studio {
             .map(PathBuf::from)
             .filter(|p| p.is_file())
         else {
-            d.error = "연결된 원본이 없어요. 원래 위치의 영상을 열어 주세요.".into();
-            cx.notify();
+            self.reconnect_video(ms, w, cx);
             return;
         };
-        if script_path(&path.canonicalize().unwrap_or_else(|_| path.clone()))
-            .file_stem()
-            .unwrap()
-            .to_string_lossy()
-            != e.note.id
+        if !d
+            .db
+            .get(&e.note.id)
+            .is_ok_and(|n| n.revision == e.note.revision && n.movie == e.note.movie)
         {
-            d.error = "원본 경로가 달라졌어요.".into();
+            d.error = "영상 노트가 변경됐어요. 노트를 다시 열어 주세요.".into();
             cx.notify();
             return;
         }
@@ -510,6 +511,103 @@ impl Studio {
         if self.desk.is_none() {
             self.pending_seek = Some(ms)
         }
+    }
+
+    pub fn reconnect_video(&mut self, ms: u64, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.sync_note(cx) {
+            return;
+        }
+        let Some(e) = self
+            .desk
+            .as_ref()
+            .and_then(|d| d.editor.as_ref())
+            .filter(|e| e.note.kind == "video" && !e.note.trashed)
+        else {
+            return;
+        };
+        let id = e.note.id.clone();
+        let revision = e.note.revision;
+        let editor = e.body.clone();
+        let selection = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("영상 다시 연결".into()),
+        });
+        cx.spawn_in(w, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = selection.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            #[cfg(unix)]
+            let path = path.canonicalize().unwrap_or(path);
+            let Ok(Some(player)) = this.update_in(cx, |s, w, cx| {
+                let d = s.desk.as_mut()?;
+                let e = d.editor.as_ref()?;
+                if e.body != editor || e.note.id != id {
+                    return None;
+                }
+                let player = path.is_file().then(|| Player::open(w, &path)).flatten();
+                d.error = if player.is_some() {
+                    "선택한 영상을 확인하고 있어요…"
+                } else {
+                    "영상을 열 수 없어요. 파일 위치와 형식을 확인하세요."
+                }
+                .into();
+                cx.notify();
+                player
+            }) else {
+                return;
+            };
+            // Both native players open asynchronously. Keep the old binding until the
+            // candidate has a playable video track and the same editor is still open.
+            let started = std::time::Instant::now();
+            while player.duration() == 0 && started.elapsed() < Duration::from_secs(30) {
+                Timer::after(Duration::from_millis(80)).await;
+            }
+            _ = this.update_in(cx, |s, w, cx| {
+                if !s
+                    .desk
+                    .as_ref()
+                    .and_then(|d| d.editor.as_ref())
+                    .is_some_and(|e| e.body == editor && e.note.id == id)
+                    || !s.sync_note(cx)
+                {
+                    return;
+                }
+                let Some(d) = &mut s.desk else { return };
+                let Some(e) = &d.editor else { return };
+                let result = (|| -> Result<_, String> {
+                    if player.duration() <= 0 || !player.has_video() {
+                        return Err("재생 가능한 영상이 아니에요. 기존 연결을 유지했어요.".into());
+                    }
+                    if e.note.revision != revision || e.ai.is_some() {
+                        return Err("노트가 변경됐어요. 다시 연결해 주세요.".into());
+                    }
+                    let script = library::video_script(&folder(), &id)
+                        .map_err(|_| "영상 노트 ID를 확인하세요.")?;
+                    let cues =
+                        load(&script).map_err(|_| "대사를 읽지 못해 기존 연결을 유지했어요.")?;
+                    library::relink(&mut d.db.0, &e.note, &path)?;
+                    Ok((Movie { path, script }, cues))
+                })();
+                match result {
+                    Ok((movie, cues)) => {
+                        w.focus(&s.focus);
+                        s.start_video(movie, player, cues, w, cx);
+                        s.pending_seek = Some(ms);
+                        s.message = "영상을 다시 연결했어요.".into();
+                    }
+                    Err(msg) => {
+                        d.error = msg;
+                        cx.notify()
+                    }
+                }
+            });
+        })
+        .detach();
     }
     pub fn export_note(&mut self, cx: &mut Context<Self>) {
         let Some(e) = self.desk.as_ref().and_then(|d| d.editor.as_ref()) else {

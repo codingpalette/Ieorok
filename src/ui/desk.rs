@@ -405,7 +405,11 @@ impl Studio {
             let preview = e.preview || e.note.trashed;
             pane = pane.child(self.note_header(d, e, cx));
             if e.note.kind == "video" {
-                let connected = e.note.movie.is_some();
+                let connected = e
+                    .note
+                    .movie
+                    .as_deref()
+                    .is_some_and(|p| std::path::Path::new(p).is_file());
                 pane =
                     pane.child(
                         row()
@@ -419,12 +423,19 @@ impl Studio {
                                 label(if connected {
                                     "시간을 눌러 해당 장면으로 이동"
                                 } else {
-                                    "원래 위치의 영상을 열어 연결하세요"
+                                    "원본을 찾을 수 없어요. 옮긴 영상을 선택하세요."
                                 })
                                 .min_w_0()
                                 .truncate()
                                 .flex_1(),
                             )
+                            .when(!e.note.trashed, |bar| {
+                                bar.child(
+                                    button("relink-video", "영상 다시 연결", !connected).on_click(
+                                        cx.listener(|s, _, w, cx| s.reconnect_video(0, w, cx)),
+                                    ),
+                                )
+                            })
                             .when(connected && !e.note.trashed, |bar| {
                                 bar.child(button("edit-video", "대사 편집", true).on_click(
                                     cx.listener(|s, _, w, cx| s.open_video_note(0, w, cx)),
@@ -448,7 +459,7 @@ impl Studio {
                                     .flex_shrink_0()
                                     .child(time(ms).text_color(rgb(ACCENT)))
                                     .child(div().truncate().min_w_0().child(c.text.clone()))
-                                    .when(connected && !e.note.trashed, |r| {
+                                    .when(!e.note.trashed, |r| {
                                         r.cursor_pointer().hover(|r| r.bg(rgb(PALE))).on_click(
                                             cx.listener(move |s, _, w, cx| {
                                                 s.open_video_note(ms, w, cx)

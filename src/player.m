@@ -48,6 +48,10 @@ void movie_close(void *ptr) {
     [video removeFromSuperview];
 }
 
+bool movie_has_video(void *ptr) {
+    AVPlayerItem *item = ((__bridge IeorokVideoView *)ptr).movie.player.currentItem;
+    return item.presentationSize.width > 0 && item.presentationSize.height > 0;
+}
 double movie_length(void *ptr) {
     AVPlayerItem *item = ((__bridge IeorokVideoView *)ptr).movie.player.currentItem;
     if (item.status == AVPlayerItemStatusFailed) return -1;

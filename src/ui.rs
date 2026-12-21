@@ -147,7 +147,7 @@ impl Studio {
         let movie = self
             .movie
             .as_ref()
-            .and_then(|p| p.file_name())
+            .and_then(|p| p.path.file_name())
             .map(|s| s.to_string_lossy().into_owned());
         row()
             .h(px(54.))

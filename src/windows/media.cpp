@@ -113,6 +113,7 @@ extern "C" void movie_bounds(Movie* m, double x, double y, double w, double h) {
     if (SUCCEEDED(m->engine.As(&extended))) extended->UpdateVideoStream(nullptr, &dest, &black);
 }
 extern "C" double movie_time(Movie* m) { return m->engine->GetCurrentTime(); }
+extern "C" bool movie_has_video(Movie* m) { return m->engine->HasVideo() != FALSE; }
 extern "C" double movie_length(Movie* m) {
     ComPtr<IMFMediaError> error;
     if (FAILED(m->engine->GetError(&error)) || error) return -1;

@@ -250,8 +250,8 @@ pub fn with_styles(notes: &str, refs: &[Reference]) -> String {
     )
 }
 
-pub fn load(movie: &Path) -> Result<Vec<Reference>> {
-    match crate::library::read(&crate::script::script_path(movie).with_extension("refs.json")) {
+pub fn load(script: &Path) -> Result<Vec<Reference>> {
+    match crate::library::read(&script.with_extension("refs.json")) {
         Ok(data) => {
             serde_json::from_slice(&data).map_err(|_| "참고 목록 파일을 확인하세요.".into())
         }
@@ -259,13 +259,10 @@ pub fn load(movie: &Path) -> Result<Vec<Reference>> {
         Err(_) => Err("참고 목록을 열 수 없어요.".into()),
     }
 }
-pub fn save(movie: &Path, refs: &[Reference]) -> Result<()> {
+pub fn save(script: &Path, refs: &[Reference]) -> Result<()> {
     let bytes = serde_json::to_vec(refs).map_err(|_| "참고 목록 변환 오류")?;
-    crate::library::save(
-        &crate::script::script_path(movie).with_extension("refs.json"),
-        &bytes,
-    )
-    .map_err(|_| "참고 목록을 저장하지 못했어요.".into())
+    crate::library::save(&script.with_extension("refs.json"), &bytes)
+        .map_err(|_| "참고 목록을 저장하지 못했어요.".into())
 }
 #[cfg(test)]
 mod tests {

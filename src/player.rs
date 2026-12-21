@@ -36,6 +36,7 @@ unsafe extern "C" {
     fn movie_close(view: *mut c_void);
     fn movie_bounds(view: *mut c_void, x: f64, y: f64, width: f64, height: f64);
     fn movie_time(view: *mut c_void) -> f64;
+    fn movie_has_video(view: *mut c_void) -> bool;
     fn movie_length(view: *mut c_void) -> f64;
     fn movie_seek(view: *mut c_void, seconds: f64);
     fn movie_rate(view: *mut c_void) -> f32;
@@ -80,6 +81,9 @@ impl Player {
         (unsafe { movie_time(self.0.as_ptr()) } * 1000.).round() as u64
     }
 
+    pub fn has_video(&self) -> bool {
+        unsafe { movie_has_video(self.0.as_ptr()) }
+    }
     pub fn duration(&self) -> i64 {
         (unsafe { movie_length(self.0.as_ptr()) } * 1000.).round() as i64
     }

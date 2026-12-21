@@ -78,7 +78,7 @@ impl Studio {
         } else {
             updated[index].enabled = !updated[index].enabled;
         }
-        match crate::references::save(movie, &updated) {
+        match crate::references::save(&movie.script, &updated) {
             Ok(()) => {
                 p.refs = updated;
                 p.status.clear();
@@ -116,7 +116,7 @@ impl Studio {
                         let mut items = p.refs.clone();
                         items.retain(|r| r.url != reference.url);
                         items.insert(0, reference);
-                        match crate::references::save(&movie, &items) {
+                        match crate::references::save(&movie.script, &items) {
                             Ok(()) => {
                                 p.refs = items;
                                 p.status = "분석 결과를 저장하고 추천에 반영했어요.".into();
@@ -481,7 +481,7 @@ impl Studio {
 impl Studio {
     pub fn open_draft(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(movie) = &self.movie else { return };
-        match crate::draft::Draft::load(&script_path(movie).with_extension("draft.json")) {
+        match crate::draft::Draft::load(&movie.script.with_extension("draft.json")) {
             Ok(d) => self.ai_page(Page::Draft(d), w, cx),
             Err(_) => {
                 if let Some(p) = &mut self.assistant {
@@ -502,7 +502,7 @@ impl Studio {
             p.status = "초안을 모두 지우려면 한 번 더 누르세요. 기존 대사는 유지돼요.".into();
         } else {
             let blank = crate::draft::Draft::default();
-            match blank.save(&script_path(movie).with_extension("draft.json")) {
+            match blank.save(&movie.script.with_extension("draft.json")) {
                 Ok(()) => {
                     *d = blank;
                     p.status.clear();
@@ -525,8 +525,7 @@ impl Studio {
             cx.notify();
             return;
         }
-        let path = script_path(movie);
-        let saved = library::apply(&path, &merged, &left);
+        let saved = library::apply(&movie.script, &merged, &left);
         if saved.is_err() {
             p.status = "대사를 저장하지 못해 초안을 유지했어요.".into();
             cx.notify();
@@ -571,7 +570,7 @@ impl Studio {
             return;
         }
         let notes = crate::references::with_styles(&notes, &p.refs);
-        let path = script_path(&movie).with_extension("draft.json");
+        let path = movie.script.with_extension("draft.json");
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let task = cx.spawn(async move |this, cx| {
@@ -600,7 +599,7 @@ impl Studio {
                 let cue = cx
                     .background_executor()
                     .spawn(async move {
-                        crate::draft::generate(&engine, &movie, ms, duration, &prompt, &stop)
+                        crate::draft::generate(&engine, &movie.path, ms, duration, &prompt, &stop)
                     })
                     .await;
                 if flag.load(Ordering::Acquire) {

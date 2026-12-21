@@ -96,7 +96,7 @@ impl Studio {
         self.close_assistant(w, cx);
         let ms = at.unwrap_or(self.position);
         let times = writer::times(ms, self.duration);
-        let notes_path = script_path(&movie).with_extension("writer.txt");
+        let notes_path = movie.script.with_extension("writer.txt");
         let notes = cx.new(|cx| {
             InputState::new(w, cx)
                 .multi_line(true)
@@ -117,12 +117,12 @@ impl Studio {
             }
         });
         // Dropping the panel cancels this task. A slow capture can't populate a new scene.
-        let refs = crate::references::load(&movie);
+        let refs = crate::references::load(&movie.script);
         let task = cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    player::capture(&movie, times)
+                    player::capture(&movie.path, times)
                         .map(|bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes)))
                 })
                 .await;

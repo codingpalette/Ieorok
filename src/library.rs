@@ -79,14 +79,80 @@ fn bind(db: &Connection, key: &str, movie: &Path) -> io::Result<()> {
     .map_err(err)?;
     Ok(())
 }
-pub fn attach(root: &Path, movie: &Path) -> io::Result<()> {
-    let path = crate::script::script_path(movie);
-    let (key, _) = asset(&path).ok_or(io::ErrorKind::InvalidInput)?;
+
+// A movie's path chooses a note when opening a file, but never determines
+// where an already open note writes. The original asset key stays immutable.
+fn owner(db: &Connection, movie: &Path) -> io::Result<Option<String>> {
+    let name = movie.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    let sql = if cfg!(windows) {
+        "SELECT id FROM notes WHERE kind='video' AND movie=? COLLATE NOCASE"
+    } else {
+        "SELECT id FROM notes WHERE kind='video' AND movie=?"
+    };
+    db.query_row(sql, [name], |row| row.get(0))
+        .optional()
+        .map_err(err)
+}
+pub fn video_script(root: &Path, id: &str) -> io::Result<std::path::PathBuf> {
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(root.join(format!("{id}.json")))
+}
+pub fn attach(root: &Path, movie: &Path) -> io::Result<std::path::PathBuf> {
     let mut db = open(root)?;
-    let tx = db.transaction().map_err(err)?;
-    ensure_video(&tx, key)?;
-    bind(&tx, key, movie)?;
-    tx.commit().map_err(err)
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    let id = if let Some(id) = owner(&tx, movie)? {
+        id
+    } else {
+        let hashed = crate::script::script_path(movie);
+        let (original, _) = asset(&hashed).ok_or(io::ErrorKind::InvalidInput)?;
+        let reserved:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM notes WHERE id=? AND (movie IS NOT NULL OR kind!='video'))",[original],|r|r.get(0)).map_err(err)?;
+        let id = if reserved {
+            // The old filename was reused after its note moved elsewhere.
+            use sha2::{Digest, Sha256};
+            format!("{:x}", Sha256::digest(uuid::Uuid::new_v4().as_bytes()))
+        } else {
+            original.to_owned()
+        };
+        ensure_video(&tx, &id)?;
+        bind(&tx, &id, movie)?;
+        id
+    };
+    let path = video_script(root, &id)?;
+    tx.commit().map_err(err)?;
+    Ok(path)
+}
+
+pub fn relink(db: &mut Connection, note: &crate::notes::Note, movie: &Path) -> Result<(), String> {
+    use crate::notes::failed;
+    if !movie.is_file() {
+        return Err("선택한 영상 파일을 찾을 수 없어요.".into());
+    }
+    let name = movie.to_str().ok_or("영상 경로를 읽을 수 없어요.")?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(failed)?;
+    if let Some(other) = owner(&tx, movie).map_err(|_| "영상 연결 정보를 확인할 수 없어요.")?
+        && other != note.id
+    {
+        return Err(
+            "다른 영상 노트에 연결된 파일이에요. 원본을 확인하거나 복사본을 선택하세요.".into(),
+        );
+    }
+    let count = tx
+        .execute(
+            "UPDATE notes SET movie=?1, revision=revision+1, updated=unixepoch()
+        WHERE id=?2 AND revision=?3 AND kind='video' AND trashed=0",
+            params![name, note.id, note.revision],
+        )
+        .map_err(failed)?;
+    if count != 1 {
+        return Err("영상 노트가 변경됐어요. 다시 열고 연결하세요.".into());
+    }
+    tx.commit().map_err(failed)
 }
 pub fn read(path: &Path) -> io::Result<Vec<u8>> {
     let Some((key, part)) = asset(path) else {
@@ -167,6 +233,83 @@ pub fn backup(root: &Path, dest: &Path) -> Result<(), &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn moved_video_keeps_script_identity_and_all_sidecars() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let old = root.join("녹화.mp4");
+        let new = root.join("편집/새 이름.mp4");
+        fs::create_dir(new.parent().unwrap()).unwrap();
+        fs::write(&old, b"video").unwrap();
+        let script = attach(root, &old).unwrap();
+        let mut db = crate::notes::Store::open(root).unwrap();
+        let mut note = db
+            .get(script.file_stem().unwrap().to_str().unwrap())
+            .unwrap();
+        note.title = "내 대본".into();
+        note.body = "참고 사항".into();
+        note.folder = Some(db.add_folder("촬영").unwrap());
+        db.update(&mut note).unwrap();
+        let child = db.create_child(&note.id).unwrap();
+        let cue = crate::Cue {
+            ms: 3001,
+            text: "시작".into(),
+        };
+        save(&script, &serde_json::to_vec(&[&cue]).unwrap()).unwrap();
+        for ext in ["draft.json", "refs.json", "writer.txt"] {
+            save(&script.with_extension(ext), ext.as_bytes()).unwrap();
+        }
+        let note = db.get(&note.id).unwrap();
+        fs::rename(&old, &new).unwrap();
+        relink(&mut db.0, &note, &new).unwrap();
+        let reopened = attach(root, &new).unwrap();
+        assert_eq!(reopened, script);
+        let current = db.get(&note.id).unwrap();
+        assert_eq!(current.title, "내 대본");
+        assert_eq!(current.body, "참고 사항");
+        assert_eq!(current.folder, note.folder);
+        assert_eq!(current.movie.as_deref(), new.to_str());
+        assert_eq!(db.tree().unwrap().children(&note.id), &[child.id]);
+        assert_eq!(db.cues(&note.id).unwrap(), vec![cue]);
+        for ext in ["draft.json", "refs.json", "writer.txt"] {
+            assert_eq!(text(&reopened.with_extension(ext)).unwrap(), ext);
+        }
+        assert_eq!(db.list(crate::notes::Scope::Videos).unwrap().len(), 1);
+        fs::write(&old, b"unrelated").unwrap();
+        let other = attach(root, &old).unwrap();
+        assert_ne!(other, script);
+        assert!(crate::script::load(&other).unwrap().is_empty());
+        assert_eq!(attach(root, &old).unwrap(), other);
+        save(&reopened, b"[]").unwrap();
+        assert!(db.cues(&note.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn relink_rejects_conflicts_missing_files_and_stale_or_trashed_notes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b, c) = (
+            tmp.path().join("a.mov"),
+            tmp.path().join("b.mov"),
+            tmp.path().join("c.mov"),
+        );
+        let key = attach(tmp.path(), &a).unwrap();
+        let mut db = crate::notes::Store::open(tmp.path()).unwrap();
+        let mut n = db.get(key.file_stem().unwrap().to_str().unwrap()).unwrap();
+        assert!(relink(&mut db.0, &n, &b).is_err());
+        fs::write(&b, b"other").unwrap();
+        attach(tmp.path(), &b).unwrap();
+        assert!(relink(&mut db.0, &n, &b).is_err());
+        fs::write(&c, b"video").unwrap();
+        let stale = n.clone();
+        n.title = "edited".into();
+        db.update(&mut n).unwrap();
+        assert!(relink(&mut db.0, &stale, &c).is_err());
+        n.trashed = true;
+        db.update(&mut n).unwrap();
+        assert!(relink(&mut db.0, &n, &c).is_err());
+        assert_eq!(db.get(&n.id).unwrap().movie.as_deref(), a.to_str());
+    }
+
     #[test]
     fn snapshot_includes_wal_and_preserves_existing_files() {
         let root = tempfile::tempdir().unwrap();
