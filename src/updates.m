@@ -89,3 +89,22 @@ void ieorok_start_updates(void) {
     [menu insertItem:NSMenuItem.separatorItem atIndex:menu.numberOfItems - 1];
     [menu insertItemWithTitle:@"이어록 가리기" action:@selector(hide:) keyEquivalent:@"h" atIndex:menu.numberOfItems - 1].target = NSApp;
 }
+
+// Reuse the app menu's Sparkle controller from the preferences dialog.
+int ieorok_update_settings(int action) {
+#ifdef IEOROK_SPARKLE
+    if (!controller) return -1;
+    SPUUpdater *u = controller.updater;
+    if (action == 1) [controller checkForUpdates:nil];
+    if (action == 2) {
+        if (u.automaticallyChecksForUpdates) u.automaticallyDownloadsUpdates = NO;
+        u.automaticallyChecksForUpdates = !u.automaticallyChecksForUpdates;
+    }
+    if (action == 3 && u.automaticallyChecksForUpdates)
+        u.automaticallyDownloadsUpdates = !u.automaticallyDownloadsUpdates;
+    return (u.automaticallyChecksForUpdates ? 1 : 0) | (u.automaticallyDownloadsUpdates ? 2 : 0);
+#else
+    (void)action;
+    return -1;
+#endif
+}

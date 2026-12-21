@@ -252,65 +252,33 @@ impl Studio {
                     .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
                 )
             })
-            .child(
-                nav_row(
-                    "vault",
-                    icon(IconName::Folder),
-                    self.cloud.badge(),
-                    self.cloud.panel,
-                )
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.cloud.history = None;
-                    s.cloud.panel = !s.cloud.panel;
-                    if let Some(d) = &mut s.desk {
-                        d.sharing_panel = false
-                    }
-                    cx.notify()
-                })),
-            )
-            .when(platform::AI, |r| {
+            .when(self.sharing.is_some(), |r| {
                 r.child(
-                    nav_row(
-                        "share-notes",
-                        glyph(PLUG),
-                        if self.sharing.is_some() {
-                            "MCP 공유 중"
-                        } else {
-                            "MCP 연결"
-                        }
-                        .into(),
-                        d.sharing_panel,
-                    )
-                    .when(self.sharing.is_some(), |r| {
-                        r.child(div().size(px(7.)).rounded_full().bg(rgb(0x379471)))
-                    })
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        if let Some(d) = &mut s.desk {
-                            if let Some(e) = &mut d.editor {
-                                e.ai = None;
-                            }
-                            s.cloud.panel = false;
-                            d.sharing_panel = !d.sharing_panel;
-                            cx.notify();
-                        }
-                    })),
+                    nav_row("share-notes", glyph(PLUG), "MCP 공유 중".into(), true).on_click(
+                        cx.listener(|s, _, w, cx| {
+                            s.open_settings(crate::settings::Tab::Mcp, w, cx)
+                        }),
+                    ),
                 )
-            });
-        #[cfg(windows)]
-        let rail = rail.child(
-            nav_row(
-                "check-updates",
-                icon(IconName::ArrowDown),
-                if self.checking {
-                    "확인 중…"
-                } else {
-                    "업데이트 확인"
-                }
-                .into(),
-                false,
-            )
-            .on_click(cx.listener(|s, _, w, cx| s.check_windows(true, w, cx))),
-        );
+            })
+            .child(
+                row()
+                    .gap_1()
+                    .child(
+                        nav_row(
+                            "vault",
+                            icon(IconName::Folder),
+                            self.cloud.badge(),
+                            self.cloud.panel,
+                        )
+                        .flex_1()
+                        .min_w_0()
+                        .on_click(cx.listener(|s, _, w, cx| {
+                            s.open_settings(crate::settings::Tab::Sync, w, cx)
+                        })),
+                    )
+                    .child(self.settings_button(cx)),
+            );
         rail
     }
 

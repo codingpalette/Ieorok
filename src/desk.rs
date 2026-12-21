@@ -24,7 +24,6 @@ pub struct Desk {
     pub adding_folder: bool,
     pub tags: Vec<(String, usize)>,
     _watch_folder: Subscription,
-    pub sharing_panel: bool,
     pub writable: bool,
     pub scope: Scope,
     pub folders: Vec<(i64, String)>,
@@ -154,7 +153,6 @@ impl Studio {
             adding_folder: false,
             tags: vec![],
             _watch_folder: watch_folder,
-            sharing_panel: false,
             writable: false,
             search,
             query: String::new(),
@@ -233,7 +231,6 @@ impl Studio {
     pub fn toggle_focus_mode(&mut self, cx: &mut Context<Self>) {
         if let Some(d) = &mut self.desk {
             d.focused = !d.focused;
-            d.sharing_panel = false;
             d.adding_folder = false;
             cx.notify();
         }

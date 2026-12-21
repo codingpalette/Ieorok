@@ -9,6 +9,7 @@ mod desk;
 pub mod glyphs;
 mod live;
 mod navigation;
+mod preferences;
 mod tasks;
 mod writer_panel;
 
@@ -174,6 +175,7 @@ impl Studio {
                     .text_color(rgb(MUTED))
                     .child(movie.unwrap_or_else(|| "롱폼 대사 편집기".into())),
             )
+            .child(self.settings_button(cx))
             .when(self.duration > 0 && platform::AI, |d| {
                 d.child(
                     tool(
@@ -419,8 +421,15 @@ impl Studio {
             .gap_4()
             .bg(rgb(0x191b23));
         if let Some(player) = self.player.clone() {
+            let hidden = self.settings.is_some();
             stage = stage
-                .child(canvas(move |b, _, _| player.layout(b), |_, _, _, _| {}).size_full())
+                .child(
+                    canvas(
+                        move |b, _, _| player.layout(if hidden { Bounds::default() } else { b }),
+                        |_, _, _, _| {},
+                    )
+                    .size_full(),
+                )
                 .cursor_pointer()
                 .on_click(cx.listener(|s, _, _, cx| s.toggle(cx)));
         } else {
@@ -694,7 +703,11 @@ impl Render for Studio {
                 .bg(rgb(WHITE))
                 .text_color(rgb(INK))
                 .text_size(px(14.))
-                .child(self.desk_view(d, w, cx));
+                .relative()
+                .child(self.desk_view(d, w, cx))
+                .when_some(self.settings, |r, tab| {
+                    r.child(self.settings_modal(tab, w, cx))
+                });
         }
         let status = if self.dirty {
             "저장 실패 · 내보내기로 대사를 보관하세요"
@@ -708,13 +721,14 @@ impl Render for Studio {
             "영상을 열면 작업을 시작할 수 있어요"
         };
         column()
-            .id("studio")
+            .id("studio").relative()
             .size_full()
             .bg(rgb(WHITE))
             .text_color(rgb(INK))
             .text_size(px(14.))
             .track_focus(&self.focus)
             .on_drop(cx.listener(|s, files: &ExternalPaths, w, cx| {
+                if s.settings.is_some(){return}
                 if let Some(file) = files.paths().first() {
                     if matches!(
                         file.extension().and_then(|ext| ext.to_str()),
@@ -796,6 +810,6 @@ impl Render for Studio {
                     .when(self.duration > 0 && self.assistant.is_none(), |d| {
                         d.child(platform::shortcut("⌘ K   재생 / 정지       ⌘ ⌥ ←  →   3초 이동       ⌘ E   내보내기","Ctrl+K   재생 / 정지       Ctrl+Alt+←  →   3초 이동       Ctrl+E   내보내기"))
                     }),
-            )
+            ).when_some(self.settings,|r,tab|r.child(self.settings_modal(tab,w,cx)))
     }
 }

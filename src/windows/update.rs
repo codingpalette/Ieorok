@@ -121,6 +121,9 @@ fn now() -> u64 {
 
 impl Studio {
     pub fn check_windows(&mut self, manual: bool, w: &mut Window, cx: &mut Context<Self>) {
+        if !manual && !self.prefs.check_updates {
+            return;
+        }
         let marker = folder().join("last-update-check");
         let last = fs::read_to_string(&marker)
             .ok()

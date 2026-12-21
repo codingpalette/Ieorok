@@ -115,7 +115,6 @@ impl Studio {
             Ok(items) => {
                 let filter = d.board.as_ref().map_or(0, |b| b.filter);
                 d.editor = None;
-                d.sharing_panel = false;
                 d.focused = false;
                 d.adding_folder = false;
                 d.error.clear();

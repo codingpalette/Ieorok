@@ -78,7 +78,6 @@ impl Studio {
         if e.note.trashed {
             return;
         }
-        d.sharing_panel = false;
         if e.ai.take().is_none() {
             let cut = match crate::selection::Cut::capture(e, w, cx) {
                 Ok(c) => c,

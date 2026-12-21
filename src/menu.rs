@@ -4,6 +4,7 @@ use gpui_component::input;
 actions!(
     ieorok,
     [
+        Preferences,
         NewNote,
         NewChild,
         OpenVideo,
@@ -40,7 +41,11 @@ pub fn install(cx: &mut App) {
     cx.set_menus(vec![
         Menu {
             name: "이어록".into(),
-            items: vec![MenuItem::action("이어록 종료", Quit)],
+            items: vec![
+                MenuItem::action("설정…", Preferences),
+                MenuItem::Separator,
+                MenuItem::action("이어록 종료", Quit),
+            ],
         },
         Menu {
             name: "파일".into(),
@@ -104,13 +109,20 @@ fn bind<A: Action>(
         let weak = weak.clone();
         cx.defer(move |cx| {
             _ = handle.update(cx, |_, w, cx| {
-                _ = weak.update(cx, |s, cx| run(s, w, cx));
+                _ = weak.update(cx, |s, cx| {
+                    if s.settings.is_none() {
+                        run(s, w, cx)
+                    }
+                });
             });
         });
     });
 }
 
 pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
+    bind::<Preferences>(cx, view, w, |s, w, cx| {
+        s.open_settings(settings::Tab::General, w, cx)
+    });
     bind::<NewChild>(cx, view, w, Studio::new_child);
     bind::<NewNote>(cx, view, w, Studio::new_note);
     bind::<OpenVideo>(cx, view, w, |s, w, cx| s.choose(false, w, cx));
@@ -162,7 +174,7 @@ impl Studio {
                 .is_some_and(|a| a.job.is_some())
     }
 
-    fn backup(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub fn backup(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_input(cx);
         if self.dirty {
             _ = w.prompt(

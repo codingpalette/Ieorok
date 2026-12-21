@@ -23,6 +23,7 @@ mod remote;
 mod script;
 mod search;
 mod selection;
+mod settings;
 mod setup;
 mod slash;
 mod tasks;
@@ -58,6 +59,10 @@ struct Movie {
 }
 
 struct Studio {
+    settings: Option<settings::Tab>,
+    before_settings: Option<FocusHandle>,
+    prefs: settings::Preferences,
+    pref_error: String,
     cloud: cloud::Cloud,
     #[cfg(any(test, windows))]
     checking: bool,
@@ -92,7 +97,12 @@ impl Studio {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
+        let prefs = settings::Preferences::load(&folder());
         let mut studio = Self {
+            settings: None,
+            before_settings: None,
+            pref_error: prefs.as_ref().err().cloned().unwrap_or_default(),
+            prefs: prefs.unwrap_or_default(),
             cloud: cloud::Cloud::new(),
             #[cfg(any(test, windows))]
             checking: false,
@@ -560,6 +570,20 @@ impl Studio {
         } else {
             key.modifiers.platform
         };
+        if self.settings.is_some() {
+            if key.key == "escape" || (cmd && key.key == ",") {
+                self.close_settings(window, cx);
+                cx.stop_propagation();
+                window.prevent_default();
+            }
+            return;
+        }
+        if cmd && key.key == "," {
+            self.open_settings(settings::Tab::General, window, cx);
+            cx.stop_propagation();
+            window.prevent_default();
+            return;
+        }
         if self.desk.is_some() {
             if (key.key == "v" && cmd && !key.modifiers.shift && self.paste_image(window, cx))
                 || self.live_key(key, window, cx)
