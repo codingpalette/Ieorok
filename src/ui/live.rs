@@ -19,8 +19,9 @@ impl Studio {
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&e.live_scroll)
-            .text_size(px(16.))
-            .line_height(px(28.));
+            .font_family(self.prefs.editor.font.family(cx))
+            .text_size(px(self.prefs.editor.size as f32))
+            .line_height(px(self.prefs.editor.height()));
         let ranges = blocks(&src);
         for (ix, r) in ranges.iter().enumerate() {
             let start = r.start;
@@ -31,7 +32,7 @@ impl Studio {
                 .id(("line", ix))
                 .w_full()
                 .flex_shrink_0()
-                .min_h(px(28.))
+                .min_h(px(self.prefs.editor.height()))
                 .gap_2();
             let mut content = text;
             let mut checked = false;
@@ -68,8 +69,9 @@ impl Studio {
                             .appearance(false)
                             .p_0()
                             .w_full()
-                            .text_size(px(16.))
-                            .line_height(px(28.)),
+                            .font_family(self.prefs.editor.font.family(cx))
+                            .text_size(px(self.prefs.editor.size as f32))
+                            .line_height(px(self.prefs.editor.height())),
                     ),
                 );
             } else {

@@ -490,8 +490,9 @@ impl Studio {
                     } else {
                         div()
                             .id("read-note")
-                            .text_size(px(16.))
-                            .line_height(px(28.))
+                            .font_family(self.prefs.editor.font.family(cx))
+                            .text_size(px(self.prefs.editor.size as f32))
+                            .line_height(px(self.prefs.editor.height()))
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
@@ -518,8 +519,9 @@ impl Studio {
                         Input::new(&e.body)
                             .appearance(false)
                             .p_0()
-                            .text_size(px(16.))
-                            .line_height(px(28.))
+                            .font_family(self.prefs.editor.font.family(cx))
+                            .text_size(px(self.prefs.editor.size as f32))
+                            .line_height(px(self.prefs.editor.height()))
                             .size_full()
                             .into_any_element()
                     } else {

@@ -11,6 +11,7 @@ mod live;
 mod navigation;
 mod palette;
 mod preferences;
+mod typography;
 use palette::{FILL, SURFACE, tone};
 mod tasks;
 mod writer_panel;

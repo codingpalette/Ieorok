@@ -48,6 +48,7 @@ impl Tab {
     fn pages() -> Vec<(Tab, &'static str, Icon)> {
         vec![
             (Self::General, "일반", icon(IconName::Settings2)),
+            (Self::Editor, "편집기", icon(IconName::ALargeSmall)),
             (Self::Appearance, "외형", icon(IconName::Palette)),
             (Self::Sync, "보관함 및 동기화", icon(IconName::Folder)),
             (Self::Backup, "백업", icon(IconName::ArrowDown)),
@@ -89,6 +90,7 @@ impl Studio {
     ) {
         let mut next = self.prefs.clone();
         change(&mut next);
+        next.editor.normalize();
         match crate::settings::Preferences::load(&folder()).and_then(|_| next.save(&folder())) {
             Ok(()) => {
                 self.prefs = next;
@@ -157,6 +159,7 @@ impl Studio {
             .child(label(concat!("이어록  v", env!("CARGO_PKG_VERSION"))).p_2());
         let content = match tab {
             Tab::General => self.general_page(cx),
+            Tab::Editor => self.editor_page(cx),
             Tab::Appearance => self.appearance_page(cx),
             Tab::Sync => self.cloud_content(cx),
             Tab::Backup => self.backup_page(cx),

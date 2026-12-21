@@ -341,7 +341,7 @@ impl Studio {
             title,
             body,
             preview: false,
-            source: false,
+            source: self.prefs.editor.source,
             line: None,
             live_scroll: ScrollHandle::new(),
             move_to_new: false,
