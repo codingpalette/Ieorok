@@ -2,6 +2,15 @@ use super::desk::label;
 use super::*;
 impl Studio {
     pub(super) fn cloud_panel(&self, cx: &mut Context<Self>) -> Div {
+        column().flex_shrink_0().max_h(px(324.)).child(
+            column()
+                .id("cloud-panel-scroll")
+                .max_h(px(324.))
+                .overflow_y_scroll()
+                .child(self.cloud_content(cx)),
+        )
+    }
+    fn cloud_content(&self, cx: &mut Context<Self>) -> Div {
         let c = &self.cloud;
         let mut panel = column()
             .flex_shrink_0()
@@ -101,7 +110,7 @@ impl Studio {
                                 .on_click(cx.listener(|s, _, w, cx| s.enable_cloud(w, cx))),
                             )
                         })
-                        .when(!c.busy,|r|r.child(button("cloud-video",if v.video{"영상 대본 끄기"}else{"영상 대본 켜기"},v.video).on_click(cx.listener(|s,_,w,cx|s.toggle_video_sync(w,cx)))))
+                        .when(!c.busy,|r|r.child(button("cloud-video",if v.video{"영상 대본 끄기"}else{"영상 대본 켜기"},false).on_click(cx.listener(|s,_,w,cx|s.toggle_video_sync(w,cx)))))
                         .when(v.auto && !c.busy, |r| {
                             r.child(
                                 button("sync-now", "지금 동기화", true)
@@ -125,10 +134,49 @@ impl Studio {
             panel=panel.child(label(if cfg!(windows){"동기화 서비스의 빈 폴더나 기존 이어록 폴더를 선택하세요."}else{"iCloud Drive 안에 빈 폴더를 만들거나 다른 Mac에서 연결한 이어록 폴더를 선택하세요."}).whitespace_normal())
  .child(row().child(button("choose-cloud","폴더 선택",true).on_click(cx.listener(|s,_,w,cx|s.choose_vault(w,cx)))));
         }
+        let enabled = c.automatic_backup();
         panel = panel.child(
-            label("켜면 휴지통을 포함한 일반 노트, 폴더, 이미지와 변경 기록을 15초마다 동기화합니다. 폴더 접근자는 내용을 읽을 수 있어요.")
+            row()
+                .flex_wrap()
+                .gap_2()
+                .when(!c.busy, |r| {
+                    r.child(
+                        button(
+                            "auto-backup",
+                            if enabled {
+                                "자동 백업 끄기"
+                            } else {
+                                "자동 백업 켜기"
+                            },
+                            false,
+                        )
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_backup(w, cx))),
+                    )
+                })
+                .when_some(c.snapshot.as_ref(), |r, (day, path)| {
+                    let path = path.clone();
+                    r.child(
+                        button("reveal-backup", "백업 보기", false)
+                            .on_click(move |_, _, cx| cx.reveal_path(&path)),
+                    )
+                    .child(label(format!("최근 백업 {day}")))
+                })
+                .child(label("기기 안에 하루 한 번 · 최근 7개 보관").whitespace_normal()),
+        );
+        panel = panel.child(
+            label("15초마다 노트, 휴지통, 폴더, 이미지와 기록을 동기화해요. 폴더 접근자는 내용을 볼 수 있어요.")
                 .whitespace_normal(),
         );
+        if c.vault.as_ref().is_some_and(|v| v.auto) {
+            panel = panel.child(
+                label(if c.waiting > 0 {
+                    "편집을 마치고 다른 노트를 선택하거나 폴더 다운로드를 확인하세요."
+                } else {
+                    "다른 기기에 도착하는 시간은 클라우드 서비스에 따라 달라요."
+                })
+                .whitespace_normal(),
+            )
+        }
         panel.when(!c.status.is_empty(), |p| {
             p.child(
                 label(c.status.clone())

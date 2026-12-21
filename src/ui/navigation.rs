@@ -256,12 +256,7 @@ impl Studio {
                 nav_row(
                     "vault",
                     icon(IconName::Folder),
-                    if self.cloud.busy {
-                        "동기화 중…"
-                    } else {
-                        "보관함 및 동기화"
-                    }
-                    .into(),
+                    self.cloud.badge(),
                     self.cloud.panel,
                 )
                 .on_click(cx.listener(|s, _, _, cx| {

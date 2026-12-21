@@ -94,6 +94,11 @@ fn save_config(root: &Path, v: Option<&Vault>) -> Result<(), String> {
 #[derive(Default)]
 pub struct Cloud {
     pub busy: bool,
+    pub conflicts: usize,
+    pub waiting: usize,
+    pub failed: bool,
+    pub snapshot: Option<(chrono::NaiveDate, PathBuf)>,
+    pub backup_preference: Option<bool>,
     pub history: Option<Vec<mirror::Version>>,
     pub panel: bool,
     pub vault: Option<Vault>,
@@ -104,14 +109,27 @@ impl Cloud {
         let mut c = Self::default();
         match config(&folder()) {
             Ok(v) => c.vault = v,
-            Err(msg) => c.status = msg,
+            Err(msg) => {
+                c.failed = true;
+                c.status = msg
+            }
         }
+        c.backup_preference = fs::read(folder().join("daily-backup.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok());
         c
+    }
+    pub fn automatic_backup(&self) -> bool {
+        self.backup_preference
+            .unwrap_or_else(|| self.vault.as_ref().is_some_and(|v| v.auto))
     }
     fn set(&mut self, v: Option<Vault>) -> Result<String, String> {
         save_config(&folder(), v.as_ref())?;
         self.history = None;
         self.vault = v;
+        self.failed = false;
+        self.conflicts = 0;
+        self.waiting = 0;
         Ok(if self.vault.is_some() {
             "폴더가 연결됐어요."
         } else {
@@ -209,15 +227,48 @@ impl Studio {
             cx.notify()
         }
     }
+    pub fn toggle_backup(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.cloud.busy {
+            return;
+        }
+        let enabled = !self.cloud.automatic_backup();
+        if let Err(e) = write_atomic(
+            &folder().join("daily-backup.json"),
+            enabled.to_string().as_bytes(),
+        ) {
+            self.cloud.status = err(e);
+        } else {
+            self.cloud.backup_preference = Some(enabled);
+            self.cloud.failed = false;
+            self.cloud.status = if enabled {
+                "매일 자동으로 백업합니다."
+            } else {
+                "자동 백업을 껐어요. 기존 백업은 보관됩니다."
+            }
+            .into();
+            if enabled {
+                self.sync_cloud(w, cx)
+            }
+        }
+        cx.notify()
+    }
     pub fn sync_cloud(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.cloud.busy
             || (self.cloud.panel && self.cloud.history.is_some() && self.desk.is_some())
         {
             return;
         }
-        let Some(v) = self.cloud.vault.clone().filter(|v| v.auto) else {
+        let v = self.cloud.vault.clone().filter(|v| v.auto);
+        let today = chrono::Local::now().date_naive();
+        let due = self.cloud.automatic_backup()
+            && self
+                .cloud
+                .snapshot
+                .as_ref()
+                .is_none_or(|(day, path)| *day != today || !path.is_file());
+        if v.is_none() && !due {
             return;
-        };
+        }
         let protected = self
             .desk
             .as_ref()
@@ -238,16 +289,42 @@ impl Studio {
         self.cloud.busy = true;
         cx.notify();
         cx.spawn_in(w, async move |this, cx| {
-            let result = cx
+            let (saved, result) = cx
                 .background_executor()
-                .spawn(async move { mirror::run(&folder(), &v, protected.as_deref()) })
+                .spawn(async move {
+                    let root = folder();
+                    let saved = if due {
+                        match backup::daily(&root, today) {
+                            Ok(path) => Some((today, path)),
+                            Err(msg) => {
+                                return (
+                                    None,
+                                    Err(format!("자동 백업 실패 · 동기화를 보류했어요. {msg}")),
+                                );
+                            }
+                        }
+                    } else {
+                        None
+                    };
+                    let result = v
+                        .map(|vault| mirror::run(&root, &vault, protected.as_deref()))
+                        .transpose();
+                    (saved, result)
+                })
                 .await;
             let _ = this.update_in(cx, |s, w, cx| {
                 s.cloud.busy = false;
+                if saved.is_some() {
+                    s.cloud.snapshot = saved
+                }
+                s.cloud.failed = result.is_err();
                 match result {
-                    Ok(report) => {
+                    Ok(None) => s.cloud.status = "오늘의 자동 백업을 확인했어요.".into(),
+                    Ok(Some(report)) => {
+                        s.cloud.conflicts = report.conflicts;
+                        s.cloud.waiting = report.waiting;
                         s.cloud.status = format!(
-                            "{}  ·  보냄 {}  ·  받음 {}  ·  충돌 {}  ·  대기 {}",
+                            "폴더 확인 {}  ·  보냄 {}  ·  받음 {}  ·  충돌 {}  ·  대기 {}",
                             chrono::Local::now().format("%H:%M:%S"),
                             report.sent,
                             report.received,
@@ -382,6 +459,7 @@ impl Studio {
         let Some(v) = self.cloud.vault.clone() else {
             return;
         };
+        let with_backup = self.cloud.automatic_backup();
         let prompt = w.prompt(
             gpui::PromptLevel::Warning,
             "이 버전을 사용하시겠어요?",
@@ -403,9 +481,15 @@ impl Studio {
                 return;
             }
             let id = version.id.clone();
+            let resolving = version.conflict;
             let result = cx
                 .background_executor()
-                .spawn(async move { mirror::restore(&folder(), &v, &version) })
+                .spawn(async move {
+                    if with_backup {
+                        backup::daily(&folder(), chrono::Local::now().date_naive())?;
+                    }
+                    mirror::restore(&folder(), &v, &version)
+                })
                 .await;
             let _ = this.update_in(cx, |s, w, cx| {
                 s.cloud.busy = false;
@@ -413,13 +497,18 @@ impl Studio {
                 match result {
                     Ok(()) => {
                         s.cloud.status = "선택한 내용을 새 버전으로 저장했어요.".into();
+                        if resolving {
+                            s.cloud.conflicts = s.cloud.conflicts.saturating_sub(1)
+                        }
                         if let Some(d) = &mut s.desk {
                             if let Err(msg) = d.refresh() {
                                 s.cloud.status = msg
                             }
-                            if d.editor.as_ref().is_some_and(|e| {
-                                e.note.id == id && e.ai.is_none() && e.line.is_none()
-                            }) {
+                            if d.board.is_none()
+                                && d.editor.as_ref().is_none_or(|e| {
+                                    e.note.id == id && e.ai.is_none() && e.line.is_none()
+                                })
+                            {
                                 s.select_note(&id, w, cx)
                             }
                         }
@@ -432,3 +521,5 @@ impl Studio {
         .detach()
     }
 }
+
+mod backup;
