@@ -144,6 +144,15 @@ impl Studio {
             }
         })
         .detach();
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                if this.update_in(cx, |s, w, cx| s.sync_cloud(w, cx)).is_err() {
+                    break;
+                }
+                Timer::after(Duration::from_secs(15)).await;
+            }
+        })
+        .detach();
         studio
     }
 

@@ -1,4 +1,5 @@
-//! A user-selected folder is a transport, never the live SQLite location.
+use gpui::Focusable;
+// A user-selected folder is a transport, never the live SQLite location.
 use crate::{
     Studio,
     script::{folder, write_atomic},
@@ -15,6 +16,8 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Vault {
+    #[serde(default)]
+    pub auto: bool,
     pub path: PathBuf,
     pub id: String,
 }
@@ -58,7 +61,11 @@ impl Vault {
             tmp.persist_noclobber(path.join(MARK)).map_err(err)?;
         }
         let id = identity(&path)?;
-        Ok(Self { path, id })
+        Ok(Self {
+            path,
+            id,
+            auto: false,
+        })
     }
     pub fn verify(&self) -> Result<(), String> {
         if self.path.canonicalize().map_err(err)? != self.path || identity(&self.path)? != self.id {
@@ -83,6 +90,7 @@ fn save_config(root: &Path, v: Option<&Vault>) -> Result<(), String> {
 }
 #[derive(Default)]
 pub struct Cloud {
+    pub busy: bool,
     pub panel: bool,
     pub vault: Option<Vault>,
     pub status: String,
@@ -136,6 +144,9 @@ impl Studio {
         .detach()
     }
     pub fn disconnect_vault(&mut self, cx: &mut Context<Self>) {
+        if self.cloud.busy {
+            return;
+        }
         self.cloud.status = self.cloud.set(None).unwrap_or_else(|e| e);
         cx.notify();
     }
@@ -149,6 +160,114 @@ impl Studio {
         }
     }
 }
+
+impl Studio {
+    pub fn enable_cloud(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.cloud.busy {
+            return;
+        }
+        let Some(mut v) = self.cloud.vault.clone() else {
+            return;
+        };
+        v.auto = !v.auto;
+        let enabled = v.auto;
+        if let Err(msg) = self.cloud.set(Some(v)) {
+            self.cloud.status = msg;
+            cx.notify();
+            return;
+        }
+        if enabled {
+            self.sync_cloud(w, cx)
+        } else {
+            self.cloud.status = "자동 동기화를 멈췄어요.".into();
+            cx.notify()
+        }
+    }
+    pub fn sync_cloud(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.cloud.busy {
+            return;
+        }
+        let Some(v) = self.cloud.vault.clone().filter(|v| v.auto) else {
+            return;
+        };
+        let protected = self
+            .desk
+            .as_ref()
+            .and_then(|d| d.editor.as_ref())
+            .filter(|e| {
+                e.ai.is_some()
+                    || e.line.is_some()
+                    || e.body.focus_handle(cx).is_focused(w)
+                    || e.title.focus_handle(cx).is_focused(w)
+            })
+            .map(|e| e.note.id.clone())
+            .or_else(|| {
+                self.movie
+                    .as_ref()
+                    .and_then(|m| m.script.file_stem())
+                    .map(|s| s.to_string_lossy().into_owned())
+            });
+        self.cloud.busy = true;
+        cx.notify();
+        cx.spawn_in(w, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { mirror::run(&folder(), &v, protected.as_deref()) })
+                .await;
+            let _ = this.update_in(cx, |s, w, cx| {
+                s.cloud.busy = false;
+                match result {
+                    Ok(report) => {
+                        s.cloud.status = format!(
+                            "{}  ·  보냄 {}  ·  받음 {}  ·  충돌 {}  ·  대기 {}",
+                            chrono::Local::now().format("%H:%M:%S"),
+                            report.sent,
+                            report.received,
+                            report.conflicts,
+                            report.waiting
+                        );
+                        if let Some(d) = &mut s.desk {
+                            let mut reload = None;
+                            if report.received > 0
+                                && let Err(msg) = d.refresh()
+                            {
+                                s.cloud.status = msg
+                            }
+                            if let Some(e) = &d.editor
+                                && e.ai.is_none()
+                                && e.line.is_none()
+                                && !e.body.focus_handle(cx).is_focused(w)
+                                && !e.title.focus_handle(cx).is_focused(w)
+                                && e.body.read(cx).value().as_str() == e.note.body
+                                && e.title.read(cx).value().as_str() == e.note.title
+                                && d.db
+                                    .get(&e.note.id)
+                                    .is_ok_and(|n| n.revision != e.note.revision)
+                            {
+                                reload = Some(e.note.id.clone());
+                            }
+                            if let Some(id) = reload {
+                                s.select_note(&id, w, cx)
+                            } else if d.board.as_ref().is_some_and(|b| b.editing.is_none())
+                                && report.received > 0
+                            {
+                                s.show_tasks(w, cx)
+                            } else if d.editor.is_none() && d.board.is_none() && report.received > 0
+                            {
+                                let scope = d.scope;
+                                s.filter(scope, w, cx)
+                            }
+                        }
+                    }
+                    Err(msg) => s.cloud.status = msg,
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Vault, config, save_config};
@@ -188,3 +307,4 @@ mod tests {
         assert_eq!(fs::read_dir(&other).unwrap().count(), 1);
     }
 }
+mod mirror;

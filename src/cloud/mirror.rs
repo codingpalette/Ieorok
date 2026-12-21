@@ -1,0 +1,444 @@
+use super::{Vault, err};
+use crate::notes::Store;
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+};
+type Result<T> = std::result::Result<T, String>;
+fn hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+#[derive(Default)]
+pub struct Report {
+    pub sent: usize,
+    pub received: usize,
+    pub conflicts: usize,
+    pub waiting: usize,
+}
+
+use rusqlite::Connection;
+use std::io::Write;
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+struct Doc {
+    id: String,
+    kind: String,
+    title: String,
+    body: String,
+    folder: Option<String>,
+    parent: Option<String>,
+    trashed: bool,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Change {
+    doc: Doc,
+    parents: Vec<String>,
+    time: i64,
+}
+type Log = BTreeMap<String, Change>;
+fn digest(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+fn json(v: &impl Serialize) -> Result<Vec<u8>> {
+    serde_json::to_vec(v).map_err(err)
+}
+fn directory(v: &Vault, name: &str) -> Result<PathBuf> {
+    let dir = v.path.join(name);
+    if !dir.try_exists().map_err(err)?
+        && let Err(e) = fs::create_dir(&dir)
+        && e.kind() != std::io::ErrorKind::AlreadyExists
+    {
+        return Err(err(e));
+    }
+    if !fs::symlink_metadata(&dir).map_err(err)?.is_dir() {
+        return Err("보관함 하위 폴더를 확인하세요.".into());
+    }
+    Ok(dir)
+}
+fn read(path: &Path, key: &str) -> Result<Vec<u8>> {
+    let m = fs::symlink_metadata(path).map_err(err)?;
+    if !m.is_file() || m.len() > 128 * 1024 * 1024 {
+        return Err("동기화 파일 형식 또는 크기를 확인하세요.".into());
+    }
+    let bytes = fs::read(path).map_err(err)?;
+    if hash(&bytes) != key {
+        return Err("다운로드가 덜 됐거나 파일이 변경됐어요. 로컬 데이터를 유지합니다.".into());
+    }
+    Ok(bytes)
+}
+fn put(dir: &Path, key: &str, ext: &str, data: &[u8]) -> Result<()> {
+    if !digest(key) || hash(data) != key || data.len() > 128 * 1024 * 1024 {
+        return Err("동기화 파일 크기 또는 내용 오류".into());
+    }
+    let path = dir.join(format!("{key}.{ext}"));
+    if path.try_exists().map_err(err)? {
+        read(&path, key)?;
+        return Ok(());
+    }
+    let mut f = tempfile::NamedTempFile::new_in(dir).map_err(err)?;
+    f.write_all(data).map_err(err)?;
+    f.as_file().sync_all().map_err(err)?;
+    if let Err(e) = f.persist_noclobber(&path) {
+        if e.error.kind() != std::io::ErrorKind::AlreadyExists {
+            return Err(err(e));
+        }
+        read(&path, key)?;
+    }
+    Ok(())
+}
+fn records<T: serde::de::DeserializeOwned>(dir: &Path) -> Result<BTreeMap<String, T>> {
+    let mut out = BTreeMap::new();
+    for f in fs::read_dir(dir).map_err(err)? {
+        let p = f.map_err(err)?.path();
+        if let Some(key) = p
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_suffix(".json"))
+            .filter(|k| digest(k))
+        {
+            out.insert(
+                key.into(),
+                serde_json::from_slice(&read(&p, key)?).map_err(err)?,
+            );
+        }
+    }
+    Ok(out)
+}
+fn log(v: &Vault) -> Result<Log> {
+    let changes = records::<Change>(&directory(v, "Changes")?)?;
+    for c in changes.values() {
+        let d = &c.doc;
+        if !digest(&d.body)
+            || d.id.is_empty()
+            || d.id.len() > 128
+            || !d.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            || !matches!(d.kind.as_str(), "markdown" | "video")
+            || (d.kind == "video" && !digest(&d.id))
+        {
+            return Err("지원하지 않는 노트 정보가 있어요.".into());
+        }
+        if c.parents
+            .iter()
+            .any(|id| changes.get(id).is_none_or(|p| p.doc.id != d.id))
+        {
+            return Err(
+                "이전 변경 기록을 기다리는 중이에요. 폴더 다운로드 상태를 확인하세요.".into(),
+            );
+        }
+    }
+    Ok(changes)
+}
+fn heads(changes: &Log) -> BTreeMap<String, Vec<String>> {
+    let used: BTreeSet<_> = changes.values().flat_map(|c| c.parents.iter()).collect();
+    let mut h = BTreeMap::<String, Vec<String>>::new();
+    for (key, c) in changes {
+        if !used.contains(key) {
+            h.entry(c.doc.id.clone()).or_default().push(key.clone())
+        }
+    }
+    h
+}
+fn locals(db: &Connection) -> Result<BTreeMap<String, (Doc, String)>> {
+    let mut stmt=db.prepare("SELECT n.id,n.kind,n.title,n.body,f.name,t.parent,n.trashed FROM notes n LEFT JOIN folders f ON n.folder=f.id LEFT JOIN note_parents t ON t.child=n.id WHERE n.kind='markdown'").map_err(err)?;
+    let rows = stmt
+        .query_map([], |r| {
+            let body: String = r.get(3)?;
+            let doc = Doc {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                title: r.get(2)?,
+                body: hash(body.as_bytes()),
+                folder: r.get(4)?,
+                parent: r.get(5)?,
+                trashed: r.get(6)?,
+            };
+            Ok((doc.id.clone(), (doc, body)))
+        })
+        .map_err(err)?;
+    rows.collect::<rusqlite::Result<_>>().map_err(err)
+}
+fn base(db: &Connection, v: &Vault, id: &str) -> Result<Option<String>> {
+    db.query_row(
+        "SELECT head FROM cloud_base WHERE vault=? AND note=?",
+        params![v.id, id],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(err)
+}
+fn remember(db: &Connection, v: &Vault, id: &str, key: &str) -> Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO cloud_base(vault,note,head) VALUES(?,?,?)",
+        params![v.id, id, key],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+fn publish(v: &Vault, change: &Change) -> Result<String> {
+    let data = json(change)?;
+    let key = hash(&data);
+    put(&directory(v, "Changes")?, &key, "json", &data)?;
+    Ok(key)
+}
+fn upload(db: &Connection, v: &Vault, d: &Doc, body: &str) -> Result<()> {
+    put(&directory(v, "Notes")?, &d.body, "md", body.as_bytes())?;
+    for name in body.lines().filter_map(crate::attachments::reference) {
+        let png: Vec<u8> = db
+            .query_row("SELECT png FROM note_images WHERE name=?", [name], |r| {
+                r.get(0)
+            })
+            .map_err(err)?;
+        put(&directory(v, "Attachments")?, &name[7..71], "png", &png)?;
+    }
+    Ok(())
+}
+fn receive(db: &Connection, v: &Vault, d: &Doc) -> Result<()> {
+    let body = String::from_utf8(read(
+        &directory(v, "Notes")?.join(format!("{}.md", d.body)),
+        &d.body,
+    )?)
+    .map_err(err)?;
+    for name in body.lines().filter_map(crate::attachments::reference) {
+        let key = &name[7..71];
+        let data = read(
+            &directory(v, "Attachments")?.join(format!("{key}.png")),
+            key,
+        )?;
+        db.execute(
+            "INSERT OR IGNORE INTO note_images VALUES(?,?)",
+            params![name, data],
+        )
+        .map_err(err)?;
+    }
+    if let Some(f) = &d.folder {
+        db.execute("INSERT OR IGNORE INTO folders(name) VALUES(?)", [f])
+            .map_err(err)?;
+    }
+    let n=db.execute("INSERT INTO notes(id,kind,title,body,folder,trashed) VALUES(?1,?2,?3,?4,(SELECT id FROM folders WHERE name=?5),?6)
+ ON CONFLICT(id) DO UPDATE SET title=excluded.title,body=excluded.body,folder=excluded.folder,trashed=excluded.trashed,revision=revision+1,updated=unixepoch() WHERE notes.kind=excluded.kind",params![d.id,d.kind,d.title,body,d.folder,d.trashed]).map_err(err)?;
+    if n != 1 {
+        return Err("노트 종류가 달라 동기화를 중지했어요.".into());
+    }
+    db.execute("DELETE FROM note_parents WHERE child=?", [&d.id])
+        .map_err(err)?;
+    Ok(())
+}
+fn link(db: &Connection, d: &Doc) -> Result<()> {
+    if let Some(parent) = &d.parent {
+        let cycle:bool=db.query_row("WITH RECURSIVE path(id) AS (SELECT ?1 UNION SELECT t.parent FROM note_parents t JOIN path ON t.child=path.id) SELECT EXISTS(SELECT 1 FROM path WHERE id=?2)",params![parent,d.id],|r|r.get(0)).map_err(err)?;
+        if cycle {
+            return Err("하위 노트 순서를 확인하세요.".into());
+        }
+        db.execute(
+            "INSERT INTO note_parents(child,parent) VALUES(?,?)",
+            params![d.id, parent],
+        )
+        .map_err(err)?;
+    }
+    Ok(())
+}
+
+pub fn run(root: &Path, v: &Vault, protect: Option<&str>) -> Result<Report> {
+    v.verify()?;
+    let mut db = Store::open(root)?;
+    db.0.execute_batch("CREATE TABLE IF NOT EXISTS cloud_base(vault TEXT,note TEXT,head TEXT,PRIMARY KEY(vault,note))").map_err(err)?;
+    let mut changes = log(v)?;
+    let mut report = Report::default();
+    let folders = directory(v, "Folders")?;
+    for (_, name) in db.folders()? {
+        let b = json(&name)?;
+        let k = hash(&b);
+        if !folders.join(format!("{k}.json")).exists() {
+            put(&folders, &k, "json", &b)?;
+            report.sent += 1;
+        }
+    }
+    let names = records::<String>(&folders)?;
+    let local = locals(&db.0)?;
+    let remote = heads(&changes);
+    for (id, (d, body)) in &local {
+        let last = base(&db.0, v, id)?;
+        if let Some(key) = &last {
+            let prev = changes
+                .get(key)
+                .ok_or("동기화 기록을 기다리는 중이에요. 폴더를 다운로드하세요.")?;
+            if prev.doc == *d {
+                continue;
+            }
+        }
+        if let Some(same) = remote
+            .get(id)
+            .and_then(|ids| ids.iter().find(|k| changes[*k].doc == *d))
+        {
+            remember(&db.0, v, id, same)?;
+            continue;
+        }
+        upload(&db.0, v, d, body)?;
+        let change = Change {
+            doc: d.clone(),
+            parents: last.into_iter().collect(),
+            time: chrono::Utc::now().timestamp_millis(),
+        };
+        let key = publish(v, &change)?;
+        remember(&db.0, v, id, &key)?;
+        changes.insert(key, change);
+        report.sent += 1;
+    }
+    let mut incoming = vec![];
+    for (id, keys) in heads(&changes) {
+        if keys.len() != 1 {
+            report.conflicts += 1;
+            continue;
+        }
+        let key = &keys[0];
+        let d = &changes[key].doc;
+        if d.kind != "markdown" || local.get(&id).is_some_and(|(old, _)| old == d) {
+            continue;
+        }
+        if protect == Some(id.as_str()) {
+            report.waiting += 1;
+            continue;
+        }
+        incoming.push((key.clone(), d));
+    }
+    // iCloud can deliver child revisions before a parent, including entire subtrees.
+    loop {
+        let known: BTreeSet<String> = local
+            .keys()
+            .cloned()
+            .chain(incoming.iter().map(|(_, d)| d.id.clone()))
+            .collect();
+        let before = incoming.len();
+        incoming.retain(|(_, d)| d.parent.as_ref().is_none_or(|id| known.contains(id)));
+        report.waiting += before - incoming.len();
+        if before == incoming.len() {
+            break;
+        }
+    }
+    v.verify()?;
+    let tx = db.0.transaction().map_err(err)?;
+    if !incoming.is_empty() && locals(&tx)? != local {
+        return Err("편집 중인 변경을 다음 동기화에서 확인합니다.".into());
+    }
+    for name in names.values() {
+        report.received += tx
+            .execute("INSERT OR IGNORE INTO folders(name) VALUES(?)", [name])
+            .map_err(err)?;
+    }
+    for (key, d) in &incoming {
+        receive(&tx, v, d)?;
+        remember(&tx, v, &d.id, key)?;
+        report.received += 1;
+    }
+    for (_, d) in &incoming {
+        link(&tx, d)?;
+    }
+    tx.commit().map_err(err)?;
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notes::Scope;
+    fn pair() -> (tempfile::TempDir, PathBuf, PathBuf, Vault) {
+        let t = tempfile::tempdir().unwrap();
+        let a = t.path().join("a");
+        let b = t.path().join("b");
+        let dir = t.path().join("shared");
+        for d in [&a, &b, &dir] {
+            fs::create_dir(d).unwrap()
+        }
+        let v = Vault::connect(&a, &dir).unwrap();
+        (t, a, b, v)
+    }
+    #[test]
+    fn mirror_tree_images_trash_and_edits_in_both_directions() {
+        let (_tmp, a, b, v) = pair();
+        let mut left = Store::open(&a).unwrap();
+        let right = Store::open(&b).unwrap();
+        let f = left.add_folder("업무").unwrap();
+        left.add_folder("빈 폴더").unwrap();
+        let root = left.create("시작", "일정", Some(f)).unwrap();
+        let mut n = left.create_child(&root.id).unwrap();
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(3, 2)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let name = format!("ieorok-{}.png", hash(png.get_ref()));
+        left.0
+            .execute(
+                "INSERT INTO note_images VALUES(?,?)",
+                params![name, png.get_ref()],
+            )
+            .unwrap();
+        n.body = format!("한글 🎬\n- [ ] 촬영\n![사진]({name})");
+        left.update(&mut n).unwrap();
+        run(&a, &v, None).unwrap();
+        run(&b, &v, None).unwrap();
+        let mut other = right.get(&n.id).unwrap();
+        assert_eq!(other.body, n.body);
+        assert_eq!(right.images(&other.body).len(), 1);
+        assert_eq!(right.folders().unwrap().len(), 2);
+        assert_eq!(right.tree().unwrap().children(&root.id), &[n.id.clone()]);
+        other.trashed = true;
+        other.body = "수정".into();
+        right.update(&mut other).unwrap();
+        run(&b, &v, None).unwrap();
+        run(&a, &v, None).unwrap();
+        assert!(left.get(&n.id).unwrap().trashed);
+        assert_eq!(left.get(&n.id).unwrap().body, "수정");
+        assert_eq!(run(&a, &v, None).unwrap().sent, 0);
+        assert_eq!(right.list(Scope::All).unwrap().len(), 1);
+    }
+    #[test]
+    fn concurrent_edits_are_not_overwritten() {
+        let (_tmp, a, b, v) = pair();
+        let l = Store::open(&a).unwrap();
+        let r = Store::open(&b).unwrap();
+        let mut n = l.create("제목", "처음", None).unwrap();
+        run(&a, &v, None).unwrap();
+        run(&b, &v, None).unwrap();
+        let mut m = r.get(&n.id).unwrap();
+        m.body = "오른쪽".into();
+        r.update(&mut m).unwrap();
+        n.body = "왼쪽".into();
+        l.update(&mut n).unwrap();
+        run(&a, &v, None).unwrap();
+        run(&b, &v, None).unwrap();
+        assert!(run(&a, &v, None).unwrap().conflicts > 0);
+        assert_eq!(l.get(&n.id).unwrap().body, "왼쪽");
+        assert_eq!(r.get(&n.id).unwrap().body, "오른쪽");
+    }
+}
+
+#[cfg(test)]
+mod partial {
+    use super::*;
+    #[test]
+    fn missing_parent_does_not_block_other_notes() {
+        let temp = tempfile::tempdir().unwrap();
+        let a = temp.path().join("a");
+        let b = temp.path().join("b");
+        let dir = temp.path().join("shared");
+        fs::create_dir(&dir).unwrap();
+        let mut db = Store::open(&a).unwrap();
+        let vault = Vault::connect(&a, &dir).unwrap();
+        let p = db.create("위", "", None).unwrap();
+        let child = db.create_child(&p.id).unwrap();
+        let independent = db.create("기타", "일정", None).unwrap();
+        run(&a, &vault, None).unwrap();
+        let key = base(&db.0, &vault, &p.id).unwrap().unwrap();
+        let path = dir.join(format!("Changes/{key}.json"));
+        fs::rename(&path, temp.path().join("later")).unwrap();
+        assert!(run(&b, &vault, None).unwrap().waiting > 0);
+        let other = Store::open(&b).unwrap();
+        assert_eq!(other.get(&independent.id).unwrap().body, "일정");
+        fs::rename(temp.path().join("later"), path).unwrap();
+        run(&b, &vault, None).unwrap();
+        assert_eq!(other.tree().unwrap().children(&p.id), &[child.id]);
+    }
+}

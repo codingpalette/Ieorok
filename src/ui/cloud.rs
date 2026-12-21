@@ -27,10 +27,31 @@ impl Studio {
                 .child(label(v.path.display().to_string()).whitespace_normal())
                 .child(
                     row()
+                        .when(!c.busy, |r| {
+                            r.child(
+                                button(
+                                    "auto-cloud",
+                                    if v.auto {
+                                        "자동 동기화 끄기"
+                                    } else {
+                                        "자동 동기화 켜기"
+                                    },
+                                    !v.auto,
+                                )
+                                .on_click(cx.listener(|s, _, w, cx| s.enable_cloud(w, cx))),
+                            )
+                        })
+                        .when(v.auto && !c.busy, |r| {
+                            r.child(
+                                button("sync-now", "지금 동기화", true)
+                                    .on_click(cx.listener(|s, _, w, cx| s.sync_cloud(w, cx))),
+                            )
+                        })
+                        .when(c.busy, |r| r.child(label("동기화 중…")))
                         .flex_wrap()
                         .gap_2()
                         .child(
-                            button("check-cloud", "연결 확인", true)
+                            button("check-cloud", "연결 확인", false)
                                 .on_click(cx.listener(|s, _, _, cx| s.check_vault(cx))),
                         )
                         .child(
@@ -43,7 +64,7 @@ impl Studio {
  .child(row().child(button("choose-cloud","폴더 선택",true).on_click(cx.listener(|s,_,w,cx|s.choose_vault(w,cx)))));
         }
         panel = panel.child(
-            label("이 버전은 폴더 연결만 지원합니다. 노트는 이 기기에 보관됩니다.")
+            label("켜면 휴지통을 포함한 일반 노트, 폴더, 이미지와 변경 기록을 15초마다 동기화합니다. 폴더 접근자는 내용을 읽을 수 있어요.")
                 .whitespace_normal(),
         );
         panel.when(!c.status.is_empty(), |p| {
