@@ -54,6 +54,7 @@ impl Tab {
             (Self::Backup, "백업", icon(IconName::ArrowDown)),
             (Self::Video, "영상", glyphs::glyph(glyphs::FILM)),
             (Self::Ai, "AI 연결", icon(IconName::Bot)),
+            (Self::Keys, "단축키", icon(IconName::SquareTerminal)),
             (Self::Mcp, "MCP 연결", glyphs::glyph(glyphs::PLUG)),
         ]
     }
@@ -65,12 +66,36 @@ impl Studio {
         }
         if self.settings.is_none() {
             self.before_settings = w.focused(cx);
+            let field = cx.new(|cx| InputState::new(w, cx).placeholder("설정 검색…"));
+            let sub = cx.subscribe(&field, |s, field, ev, cx| {
+                if !matches!(ev, InputEvent::Change) {
+                    return;
+                }
+                let q = field.read(cx).value();
+                let first = Tab::pages()
+                    .into_iter()
+                    .map(|item| item.0)
+                    .find(|page| page.available(s.desk.is_some()) && page.matches(&q));
+                if let Some(tab) = first
+                    && !s.settings.is_some_and(|t| t.matches(&q))
+                {
+                    s.settings = Some(tab);
+                }
+                s.cloud.history = None;
+                s.cloud.panel = first.is_some() && s.settings == Some(Tab::Sync);
+                s.recording = None;
+                s.key_message.clear();
+                cx.notify()
+            });
+            self.settings_search = Some((field, sub));
             self.pause();
         }
         w.focus(&self.focus);
         if tab != Tab::Ai {
             self.hook_fields = None;
         }
+        self.recording = None;
+        self.key_message.clear();
         self.settings = Some(tab);
         self.cloud.panel = tab == Tab::Sync;
         self.cloud.history = None;
@@ -78,6 +103,9 @@ impl Studio {
     }
     pub fn close_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.hook_fields = None;
+        self.settings_search = None;
+        self.recording = None;
+        self.key_message.clear();
         self.settings = None;
         self.cloud.panel = false;
         self.cloud.history = None;
@@ -132,16 +160,28 @@ impl Studio {
                     .child(logo())
                     .child(bold().text_size(px(17.)).child("설정")),
             );
+        let mut query = String::new();
+        if let Some((field, _)) = &self.settings_search {
+            query = field.read(cx).value().to_string();
+            rail = rail.child(div().mb_2().child(Input::new(field).cleanable(true)));
+        }
+        let mut links = column()
+            .id("settings-pages")
+            .overflow_y_scroll()
+            .gap_1()
+            .min_h_0()
+            .flex_1();
         let mut heading = "";
         for (i, (page, title, image)) in Tab::pages().into_iter().enumerate() {
-            if !page.available(self.desk.is_some()) {
+            if !page.available(self.desk.is_some()) || !page.matches(&query) {
                 continue;
             }
             if page == tab {
                 heading = title
             }
-            rail = rail.child(
+            links = links.child(
                 row()
+                    .flex_shrink_0()
                     .id(("settings-tab", i))
                     .cursor_pointer()
                     .gap_2()
@@ -162,17 +202,27 @@ impl Studio {
             )
         }
         rail = rail
-            .child(div().flex_1())
+            .child(links)
             .child(label(concat!("이어록  v", env!("CARGO_PKG_VERSION"))).p_2());
-        let content = match tab {
-            Tab::General => self.general_page(cx),
-            Tab::Editor => self.editor_page(cx),
-            Tab::Appearance => self.appearance_page(cx),
-            Tab::Sync => self.cloud_content(cx),
-            Tab::Backup => self.backup_page(cx),
-            Tab::Video => self.video_page(cx),
-            Tab::Ai => self.ai_settings(cx),
-            Tab::Mcp => self.mcp_page(cx),
+        let content = if heading.is_empty() {
+            heading = "설정 검색";
+            column()
+                .pt_5()
+                .gap_2()
+                .child(bold().child("일치하는 설정이 없어요."))
+                .child(label("다른 검색어를 입력하거나 검색을 지워 주세요."))
+        } else {
+            match tab {
+                Tab::General => self.general_page(cx),
+                Tab::Keys => self.keys_page(cx),
+                Tab::Editor => self.editor_page(cx),
+                Tab::Appearance => self.appearance_page(cx),
+                Tab::Sync => self.cloud_content(cx),
+                Tab::Backup => self.backup_page(cx),
+                Tab::Video => self.video_page(cx),
+                Tab::Ai => self.ai_settings(cx),
+                Tab::Mcp => self.mcp_page(cx),
+            }
         };
         let bounds = w.viewport_size();
         let body = column()

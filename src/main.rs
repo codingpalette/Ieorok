@@ -60,6 +60,9 @@ struct Movie {
 
 struct Studio {
     settings: Option<settings::Tab>,
+    settings_search: Option<(Entity<InputState>, Subscription)>,
+    recording: Option<settings::Hotkey>,
+    key_message: String,
     before_settings: Option<FocusHandle>,
     prefs: settings::Preferences,
     pref_error: String,
@@ -102,6 +105,9 @@ impl Studio {
         let prefs = settings::Preferences::load(&folder());
         let mut studio = Self {
             settings: None,
+            settings_search: None,
+            recording: None,
+            key_message: String::new(),
             default_bot: None,
             hook_fields: None,
             before_settings: None,
@@ -578,7 +584,14 @@ impl Studio {
         } else {
             key.modifiers.platform
         };
+        use settings::Hotkey::*;
         if self.settings.is_some() {
+            if let Some(binding) = self.recording {
+                self.capture_binding(binding, key, cx);
+                cx.stop_propagation();
+                window.prevent_default();
+                return;
+            }
             if key.key == "escape" || (cmd && key.key == ",") {
                 self.close_settings(window, cx);
                 cx.stop_propagation();
@@ -592,6 +605,7 @@ impl Studio {
             window.prevent_default();
             return;
         }
+        let action = settings::Hotkey::chord(key).and_then(|key| self.prefs.action(&key));
         if self.desk.is_some() {
             if (key.key == "v" && cmd && !key.modifiers.shift && self.paste_image(window, cx))
                 || self.live_key(key, window, cx)
@@ -601,6 +615,8 @@ impl Studio {
                 return;
             }
             match key.key.as_str() {
+                _ if action == Some(Assistant) && platform::AI => self.toggle_companion(window, cx),
+                _ if action == Some(Focus) => self.toggle_focus_mode(cx),
                 "enter"
                     if self
                         .desk
@@ -625,15 +641,13 @@ impl Studio {
                         self.browse(notes::Scope::All, window, cx)
                     }
                 }
-                "j" if cmd && platform::AI => self.toggle_companion(window, cx),
-                "f" if cmd && key.modifiers.shift => self.toggle_focus_mode(cx),
                 "escape" if self.desk.as_ref().is_some_and(|d| d.adding_folder) => {
                     self.toggle_folder_input(window, cx)
                 }
                 "escape" if self.desk.as_ref().is_some_and(|d| d.focused) => {
                     self.toggle_focus_mode(cx)
                 }
-                "f" if cmd => {
+                _ if action == Some(Search) => {
                     if self.desk.as_ref().is_some_and(|d| d.board.is_some()) {
                         self.browse(notes::Scope::All, window, cx);
                     }
@@ -670,7 +684,9 @@ impl Studio {
                 self.ai_page(automation::Page::Scene, window, cx)
             }
             "n" if cmd => self.new_note(window, cx),
-            "j" if cmd && platform::AI && self.duration > 0 => self.toggle_assistant(window, cx),
+            _ if action == Some(Assistant) && platform::AI && self.duration > 0 => {
+                self.toggle_assistant(window, cx)
+            }
             "escape" if self.assistant.is_some() => {
                 use assistant::Picker;
                 match self.assistant.as_ref().map(|p| &p.picker) {
@@ -681,21 +697,19 @@ impl Studio {
             }
             "o" if cmd => self.choose(false, window, cx),
             "e" if cmd => self.export(cx),
-            "k" if cmd => self.toggle(cx),
-            _ if self.assistant.is_some()
-                && !(cmd && key.modifiers.alt && matches!(key.key.as_str(), "left" | "right")) =>
-            {
+            _ if action == Some(Play) => self.toggle(cx),
+            _ if self.assistant.is_some() && !matches!(action, Some(Back | Forward)) => {
                 return;
             }
             "space" if plain => self.toggle(cx),
-            "enter" if cmd => self.commit_or_stamp(window, cx),
+            _ if action == Some(Stamp) => self.commit_or_stamp(window, cx),
             "escape" if self.edit.is_some() => {
                 self.finish(window, cx);
             }
-            "left" if plain || (cmd && key.modifiers.alt) => {
+            _ if action == Some(Back) || (plain && key.key == "left") => {
                 self.seek(self.position.saturating_sub(self.prefs.playback.step()), cx)
             }
-            "right" if plain || (cmd && key.modifiers.alt) => {
+            _ if action == Some(Forward) || (plain && key.key == "right") => {
                 self.seek(self.position + self.prefs.playback.step(), cx)
             }
             "z" if cmd && self.edit.is_none() => self.undo_remove(cx),

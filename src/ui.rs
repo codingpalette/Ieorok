@@ -1,4 +1,5 @@
 use super::*;
+use crate::settings::Hotkey;
 use gpui::prelude::FluentBuilder;
 use gpui_component::{Icon, IconName, input::Input};
 use script::stamp;
@@ -7,6 +8,7 @@ mod cloud;
 mod companion;
 mod desk;
 pub mod glyphs;
+mod keymap;
 mod live;
 pub(crate) mod media;
 mod navigation;
@@ -59,7 +61,8 @@ pub fn apply_theme(cx: &mut App) {
     theme.shadow = false;
 }
 
-fn tool(id: &'static str, label: &'static str, glyph: Icon) -> Stateful<Div> {
+fn tool(id: &'static str, label: impl Into<SharedString>, glyph: Icon) -> Stateful<Div> {
+    let label = label.into();
     row()
         .id(id)
         .size(px(30.))
@@ -69,7 +72,7 @@ fn tool(id: &'static str, label: &'static str, glyph: Icon) -> Stateful<Div> {
         .text_color(tone(DIM))
         .cursor_pointer()
         .hover(|d| d.bg(tone(HOVER)).text_color(tone(INK)))
-        .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label).build(w, cx))
+        .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(w, cx))
         .child(glyph)
 }
 
@@ -91,7 +94,8 @@ fn time(ms: u64) -> Div {
 fn icon(name: IconName) -> Icon {
     Icon::new(name).size(px(16.))
 }
-fn key(name: &'static str) -> Div {
+fn key(name: impl Into<SharedString>) -> Div {
+    let name = name.into();
     row()
         .justify_center()
         .h(px(24.))
@@ -506,12 +510,50 @@ impl Studio {
     }
 
     fn guide(&self) -> Div {
-        column().flex_1().justify_center().px(px(38.)).gap_3()
-            .child(bold().text_size(px(19.)).mb_1().child(if self.duration>0 {"첫 대사를 기록해 보세요"} else {"장면을 보며 대사 쓰기"}))
-            .child(div().text_color(tone(MUTED)).text_size(px(14.)).line_height(px(23.)).mb_4()
-                .child(platform::shortcut("원하는 장면에서 ⌘ Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요.","원하는 장면에서 Ctrl+Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요.")))
-            .children([("대사 쓰기 / 완료",platform::shortcut("⌘ Enter","Ctrl+Enter")),("재생 / 일시 정지",platform::shortcut("⌘ K","Ctrl+K")),("앞뒤로 이동",platform::shortcut("⌘ ⌥ ←  →","Ctrl+Alt+←  →")),("영상 열기",platform::shortcut("⌘ O","Ctrl+O"))].into_iter().map(|(name,binding)|
-                row().justify_between().h(px(37.)).child(name).child(key(binding))))
+        column()
+            .flex_1()
+            .justify_center()
+            .px(px(38.))
+            .gap_3()
+            .child(
+                bold()
+                    .text_size(px(19.))
+                    .mb_1()
+                    .child(if self.duration > 0 {
+                        "첫 대사를 기록해 보세요"
+                    } else {
+                        "장면을 보며 대사 쓰기"
+                    }),
+            )
+            .child(
+                div()
+                    .text_color(tone(MUTED))
+                    .text_size(px(14.))
+                    .line_height(px(23.))
+                    .mb_4()
+                    .child(format!(
+                        "원하는 장면에서 {}를 누르면 영상이 멈추고 재생 시간이 기록돼요.",
+                        self.prefs.display_key(Hotkey::Stamp)
+                    )),
+            )
+            .children(
+                [Hotkey::Stamp, Hotkey::Play, Hotkey::Back, Hotkey::Forward]
+                    .into_iter()
+                    .map(|h| {
+                        row()
+                            .justify_between()
+                            .h(px(37.))
+                            .child(h.defaults().0)
+                            .child(key(self.prefs.display_key(h)))
+                    }),
+            )
+            .child(
+                row()
+                    .justify_between()
+                    .h(px(37.))
+                    .child("영상 열기")
+                    .child(key(platform::shortcut("⌘ O", "Ctrl+O"))),
+            )
     }
 
     fn list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -633,12 +675,14 @@ impl Studio {
                             },
                         )))
                         .child(
-                            button(
-                                "continue",
-                                platform::shortcut("완료 후 재생  ⌘↵", "완료 후 재생  Ctrl+Enter"),
-                                true,
-                            )
-                            .on_click(cx.listener(|s, _, w, cx| s.commit_or_stamp(w, cx))),
+                            button("continue", "", true)
+                                .child(if self.prefs.playback.resume {
+                                    "완료 후 재생"
+                                } else {
+                                    "대사 확정"
+                                })
+                                .child(self.prefs.display_key(Hotkey::Stamp))
+                                .on_click(cx.listener(|s, _, w, cx| s.commit_or_stamp(w, cx))),
                         ),
                 );
         } else {
@@ -653,7 +697,7 @@ impl Studio {
                     .child(
                         div()
                             .text_color(tone(ACCENT))
-                            .child(platform::shortcut("⌘↵", "Ctrl+Enter")),
+                            .child(self.prefs.display_key(Hotkey::Stamp)),
                     )
                     .on_click(cx.listener(|s, _, w, cx| s.edit_at(None, w, cx))),
             );
@@ -735,14 +779,17 @@ impl Render for Studio {
             "영상을 열면 작업을 시작할 수 있어요"
         };
         column()
-            .id("studio").relative()
+            .id("studio")
+            .relative()
             .size_full()
             .bg(tone(SURFACE))
             .text_color(tone(INK))
             .text_size(px(14.))
             .track_focus(&self.focus)
             .on_drop(cx.listener(|s, files: &ExternalPaths, w, cx| {
-                if s.settings.is_some(){return}
+                if s.settings.is_some() {
+                    return;
+                }
                 if let Some(file) = files.paths().first() {
                     if matches!(
                         file.extension().and_then(|ext| ext.to_str()),
@@ -813,7 +860,7 @@ impl Render for Studio {
                                     .id("restore")
                                     .cursor_pointer()
                                     .text_color(tone(ACCENT))
-                                    .child(platform::shortcut("삭제 취소  ⌘Z","삭제 취소  Ctrl+Z"))
+                                    .child(platform::shortcut("삭제 취소  ⌘Z", "삭제 취소  Ctrl+Z"))
                                     .on_click(cx.listener(|s, _, _, cx| s.undo_remove(cx))),
                             )
                         },
@@ -822,8 +869,16 @@ impl Render for Studio {
                         d.child("Esc   대사 목록으로 돌아가기")
                     })
                     .when(self.duration > 0 && self.assistant.is_none(), |d| {
-                        d.child(platform::shortcut("⌘ K   재생 / 정지       ⌘ ⌥ ←  →   앞뒤 이동       ⌘ E   내보내기","Ctrl+K   재생 / 정지       Ctrl+Alt+←  →   앞뒤 이동       Ctrl+E   내보내기"))
+                        d.child(format!(
+                            "{}   재생 / 정지       {}  ·  {}   앞뒤 이동",
+                            self.prefs.display_key(Hotkey::Play),
+                            self.prefs.display_key(Hotkey::Back),
+                            self.prefs.display_key(Hotkey::Forward)
+                        ))
                     }),
-            ).when_some(self.settings,|r,tab|r.child(self.settings_modal(tab,w,cx)))
+            )
+            .when_some(self.settings, |r, tab| {
+                r.child(self.settings_modal(tab, w, cx))
+            })
     }
 }

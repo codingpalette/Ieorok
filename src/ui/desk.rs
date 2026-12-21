@@ -29,9 +29,9 @@ impl Studio {
         tool(
             "focus-mode",
             if d.focused {
-                "목록 보기"
+                "목록 보기".to_owned()
             } else {
-                platform::shortcut("집중 모드  ⇧ ⌘ F", "집중 모드  Ctrl+Shift+F")
+                format!("집중 모드  {}", self.prefs.display_key(Hotkey::Focus))
             },
             icon(if d.focused {
                 IconName::PanelLeftOpen
@@ -260,7 +260,7 @@ impl Studio {
                 r.child(
                     tool(
                         "ai-open",
-                        platform::shortcut("노트 AI  ⌘ J", "노트 AI  Ctrl+J"),
+                        format!("노트 AI  {}", self.prefs.display_key(Hotkey::Assistant)),
                         glyph(WAND).size(px(19.)),
                     )
                     .on_click(cx.listener(|s, _, w, cx| s.toggle_companion(w, cx))),

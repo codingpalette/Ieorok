@@ -136,22 +136,8 @@ pub fn connect(view: &Entity<Studio>, w: &Window, cx: &mut App) {
         }
     });
     bind::<Backup>(cx, view, w, Studio::backup);
-    bind::<HelpKeys>(cx, view, w, |_, w, cx| {
-        let keys = concat!(
-            "⇧ ⌘ N   하위 노트 추가     ⇧ ⌘ F   집중 모드\n⌘ N   새 노트     ⌘ 1   노트 목록     ⌘ F   노트 검색\n",
-            "⌘ O   영상 열기     ⌘ K   재생 및 정지\n",
-            "⌘ Return   대사 입력 및 확정\n",
-            "⌘ ⌥ ← / →   앞뒤 이동     ⌘ J   AI 열기\n",
-            "⌘ S   저장     ⌘ E   Markdown 내보내기\n",
-            "⇧ ⌘ B   보관함 백업     ⌘ /   단축키 보기",
-        );
-        _ = w.prompt(
-            PromptLevel::Info,
-            "이어록 단축키",
-           Some(crate::platform::shortcut(keys,"Ctrl+Shift+N   하위 노트 추가     Ctrl+Shift+F   집중 모드\nCtrl+N   새 노트     Ctrl+F   검색\nCtrl+O   영상 열기     Ctrl+1   노트 목록\nCtrl+K   재생 및 정지     Ctrl+Enter   대사 입력 및 확정\nCtrl+Alt+← / →   앞뒤 이동\nCtrl+J   AI 열기\nCtrl+S   저장     Ctrl+E   Markdown 내보내기\nCtrl+Shift+B   보관함 백업     Ctrl+/   단축키 보기")),
-            &["확인"],
-            cx,
-        );
+    bind::<HelpKeys>(cx, view, w, |s, w, cx| {
+        s.open_settings(settings::Tab::Keys, w, cx)
     });
     #[cfg(target_os = "macos")]
     cx.observe(view, |studio, cx| studio.read(cx).update_relaunch_guard())

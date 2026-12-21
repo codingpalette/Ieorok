@@ -51,9 +51,9 @@ impl Studio {
                     .child(
                         entry(
                             "대사 입력 후 재생",
-                            platform::shortcut(
-                                "⌘ Enter로 대사를 확정하면 영상을 재생합니다.",
-                                "Ctrl+Enter로 대사를 확정하면 영상을 재생합니다.",
+                            format!(
+                                "{}로 대사를 확정하면 영상을 재생합니다.",
+                                self.prefs.display_key(Hotkey::Stamp)
                             ),
                         )
                         .child(switch("resume", playback.resume).on_click(
