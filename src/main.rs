@@ -5,6 +5,7 @@ mod assistant;
 mod attachments;
 mod automation;
 mod bots;
+mod cloud;
 mod codex;
 mod companion;
 mod desk;
@@ -57,6 +58,7 @@ struct Movie {
 }
 
 struct Studio {
+    cloud: cloud::Cloud,
     #[cfg(any(test, windows))]
     checking: bool,
     desk: Option<desk::Desk>,
@@ -91,6 +93,7 @@ impl Studio {
         let focus = cx.focus_handle();
         window.focus(&focus);
         let mut studio = Self {
+            cloud: cloud::Cloud::new(),
             #[cfg(any(test, windows))]
             checking: false,
             desk: None,

@@ -252,6 +252,21 @@ impl Studio {
                     .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
                 )
             })
+            .child(
+                nav_row(
+                    "vault",
+                    icon(IconName::Folder),
+                    "보관함 및 동기화".into(),
+                    self.cloud.panel,
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.cloud.panel = !s.cloud.panel;
+                    if let Some(d) = &mut s.desk {
+                        d.sharing_panel = false
+                    }
+                    cx.notify()
+                })),
+            )
             .when(platform::AI, |r| {
                 r.child(
                     nav_row(
@@ -273,6 +288,7 @@ impl Studio {
                             if let Some(e) = &mut d.editor {
                                 e.ai = None;
                             }
+                            s.cloud.panel = false;
                             d.sharing_panel = !d.sharing_panel;
                             cx.notify();
                         }

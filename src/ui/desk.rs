@@ -382,6 +382,9 @@ impl Studio {
                 r.child(self.note_list(d, if compact { 222. } else { 258. }, cx))
             });
         let mut pane = column().flex_1().min_w_0().h_full();
+        if self.cloud.panel && !ai && !d.focused {
+            pane = pane.child(self.cloud_panel(cx));
+        }
         if d.sharing_panel {
             let active = self.sharing.is_some();
             pane=pane.child(column().px_5().py_3().gap_2().bg(rgb(PALE)).flex_shrink_0()

@@ -1,0 +1,190 @@
+//! A user-selected folder is a transport, never the live SQLite location.
+use crate::{
+    Studio,
+    script::{folder, write_atomic},
+};
+use gpui::{Context, PathPromptOptions, Window};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+const MARK: &str = "Ieorok-vault.json";
+fn err(e: impl std::fmt::Display) -> String {
+    format!("보관함을 확인하세요. {e}")
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Vault {
+    pub path: PathBuf,
+    pub id: String,
+}
+#[derive(Serialize, Deserialize)]
+struct Identity {
+    format: u32,
+    id: String,
+}
+fn identity(dir: &Path) -> Result<String, String> {
+    let file = dir.join(MARK);
+    let info = fs::symlink_metadata(&file).map_err(err)?;
+    if !info.is_file() || info.len() > 4096 {
+        return Err("보관함 표시 파일을 확인하세요.".into());
+    }
+    let data: Identity = serde_json::from_slice(&fs::read(file).map_err(err)?).map_err(err)?;
+    if data.format != 1 || uuid::Uuid::parse_str(&data.id).is_err() {
+        return Err("지원하지 않는 보관함이에요.".into());
+    }
+    Ok(data.id)
+}
+impl Vault {
+    fn connect(root: &Path, path: &Path) -> Result<Self, String> {
+        let path = path.canonicalize().map_err(err)?;
+        let local = root.canonicalize().map_err(err)?;
+        if !path.is_dir() || path.starts_with(&local) || local.starts_with(&path) {
+            return Err("로컬 데이터와 별도의 폴더를 선택하세요.".into());
+        }
+        if !path.join(MARK).try_exists().map_err(err)? {
+            for entry in fs::read_dir(&path).map_err(err)? {
+                if entry.map_err(err)?.file_name() != ".DS_Store" {
+                    return Err("빈 폴더 또는 기존 이어록 보관함을 선택하세요.".into());
+                }
+            }
+            let data = Identity {
+                format: 1,
+                id: uuid::Uuid::new_v4().to_string(),
+            };
+            let mut tmp = tempfile::NamedTempFile::new_in(&path).map_err(err)?;
+            serde_json::to_writer(&mut tmp, &data).map_err(err)?;
+            tmp.as_file().sync_all().map_err(err)?;
+            tmp.persist_noclobber(path.join(MARK)).map_err(err)?;
+        }
+        let id = identity(&path)?;
+        Ok(Self { path, id })
+    }
+    pub fn verify(&self) -> Result<(), String> {
+        if self.path.canonicalize().map_err(err)? != self.path || identity(&self.path)? != self.id {
+            return Err("연결된 보관함이 달라졌어요. 폴더를 다시 선택하세요.".into());
+        }
+        Ok(())
+    }
+}
+fn config(root: &Path) -> Result<Option<Vault>, String> {
+    match fs::read(root.join("vault-location.json")) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(err),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(err(e)),
+    }
+}
+fn save_config(root: &Path, v: Option<&Vault>) -> Result<(), String> {
+    write_atomic(
+        &root.join("vault-location.json"),
+        &serde_json::to_vec(&v).map_err(err)?,
+    )
+    .map_err(err)
+}
+#[derive(Default)]
+pub struct Cloud {
+    pub panel: bool,
+    pub vault: Option<Vault>,
+    pub status: String,
+}
+impl Cloud {
+    pub fn new() -> Self {
+        let mut c = Self::default();
+        match config(&folder()) {
+            Ok(v) => c.vault = v,
+            Err(msg) => c.status = msg,
+        }
+        c
+    }
+    fn set(&mut self, v: Option<Vault>) -> Result<String, String> {
+        save_config(&folder(), v.as_ref())?;
+        self.vault = v;
+        Ok(if self.vault.is_some() {
+            "폴더가 연결됐어요."
+        } else {
+            "연결을 해제했어요. 파일과 로컬 노트는 유지됩니다."
+        }
+        .into())
+    }
+}
+impl Studio {
+    pub fn choose_vault(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let select = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("보관함 폴더 선택".into()),
+        });
+        cx.spawn_in(w, async move |this, cx| {
+            let path = match select.await {
+                Ok(Ok(Some(mut paths))) => paths.pop(),
+                _ => None,
+            };
+            if let Some(path) = path {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { Vault::connect(&folder(), &path) })
+                    .await;
+                let _ = this.update(cx, |s, cx| {
+                    s.cloud.status = result
+                        .and_then(|v| s.cloud.set(Some(v)))
+                        .unwrap_or_else(|e| e);
+                    cx.notify()
+                });
+            }
+        })
+        .detach()
+    }
+    pub fn disconnect_vault(&mut self, cx: &mut Context<Self>) {
+        self.cloud.status = self.cloud.set(None).unwrap_or_else(|e| e);
+        cx.notify();
+    }
+    pub fn check_vault(&mut self, cx: &mut Context<Self>) {
+        if let Some(v) = &self.cloud.vault {
+            self.cloud.status = v
+                .verify()
+                .map(|_| "같은 보관함을 확인했어요.".to_owned())
+                .unwrap_or_else(|e| e);
+            cx.notify()
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::{Vault, config, save_config};
+    use std::fs;
+    #[test]
+    fn two_computers_recognize_same_folder_and_disconnect_keeps_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let a = root.join("mac");
+        let b = root.join("other");
+        let shared = root.join("공유 폴더");
+        for p in [&a, &b, &shared] {
+            fs::create_dir(p).unwrap();
+        }
+        let first = Vault::connect(&a, &shared).unwrap();
+        save_config(&a, Some(&first)).unwrap();
+        assert_eq!(config(&a).unwrap().unwrap().id, first.id);
+        let second = Vault::connect(&b, &shared).unwrap();
+        assert_eq!(second.id, first.id);
+        save_config(&a, None).unwrap();
+        assert!(config(&a).unwrap().is_none());
+        assert!(second.verify().is_ok());
+        fs::rename(&shared, root.join("moved")).unwrap();
+        fs::create_dir(&shared).unwrap();
+        assert!(second.verify().is_err());
+    }
+    #[test]
+    fn reject_database_and_unrelated_folders() {
+        let t = tempfile::tempdir().unwrap();
+        let a = t.path().join("local");
+        fs::create_dir(&a).unwrap();
+        assert!(Vault::connect(&a, &a).is_err());
+        let other = t.path().join("personal");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("memo.txt"), "keep").unwrap();
+        assert!(Vault::connect(&a, &other).is_err());
+        assert_eq!(fs::read_dir(&other).unwrap().count(), 1);
+    }
+}

@@ -3,6 +3,7 @@ use gpui::prelude::FluentBuilder;
 use gpui_component::{Icon, IconName, input::Input};
 use script::stamp;
 mod automation;
+mod cloud;
 mod companion;
 mod desk;
 pub mod glyphs;
