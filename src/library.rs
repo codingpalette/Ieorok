@@ -73,8 +73,8 @@ fn ensure_video(db: &Connection, key: &str) -> io::Result<()> {
 fn bind(db: &Connection, key: &str, movie: &Path) -> io::Result<()> {
     let title = movie.file_stem().unwrap_or_default().to_string_lossy();
     db.execute(
-        "UPDATE notes SET movie=?1,title=?2 WHERE id=?3 AND movie IS NULL",
-        params![movie.to_string_lossy(), title, key],
+        "UPDATE notes SET movie=?1,title=CASE WHEN title=?4 THEN ?2 ELSE title END WHERE id=?3 AND movie IS NULL",
+        params![movie.to_string_lossy(), title, key,format!("이전 영상 · {}",&key[..8])],
     )
     .map_err(err)?;
     Ok(())

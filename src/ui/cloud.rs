@@ -41,6 +41,7 @@ impl Studio {
                                 .on_click(cx.listener(|s, _, w, cx| s.enable_cloud(w, cx))),
                             )
                         })
+                        .when(!c.busy,|r|r.child(button("cloud-video",if v.video{"영상 대본 끄기"}else{"영상 대본 켜기"},v.video).on_click(cx.listener(|s,_,w,cx|s.toggle_video_sync(w,cx)))))
                         .when(v.auto && !c.busy, |r| {
                             r.child(
                                 button("sync-now", "지금 동기화", true)
@@ -58,7 +59,7 @@ impl Studio {
                             button("detach-cloud", "연결 해제", false)
                                 .on_click(cx.listener(|s, _, _, cx| s.disconnect_vault(cx))),
                         ),
-                );
+                ).child(label("영상 대본을 켜면 대사와 AI 초안, 참고 자료, 요청문도 동기화해요. 원본 영상은 기기마다 다시 연결하세요.").whitespace_normal());
         } else {
             panel=panel.child(label(if cfg!(windows){"동기화 서비스의 빈 폴더나 기존 이어록 폴더를 선택하세요."}else{"iCloud Drive 안에 빈 폴더를 만들거나 다른 Mac에서 연결한 이어록 폴더를 선택하세요."}).whitespace_normal())
  .child(row().child(button("choose-cloud","폴더 선택",true).on_click(cx.listener(|s,_,w,cx|s.choose_vault(w,cx)))));

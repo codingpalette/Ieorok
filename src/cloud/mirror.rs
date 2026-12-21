@@ -31,6 +31,8 @@ struct Doc {
     folder: Option<String>,
     parent: Option<String>,
     trashed: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    parts: BTreeMap<String, String>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Change {
@@ -141,10 +143,10 @@ fn heads(changes: &Log) -> BTreeMap<String, Vec<String>> {
     }
     h
 }
-fn locals(db: &Connection) -> Result<BTreeMap<String, (Doc, String)>> {
-    let mut stmt=db.prepare("SELECT n.id,n.kind,n.title,n.body,f.name,t.parent,n.trashed FROM notes n LEFT JOIN folders f ON n.folder=f.id LEFT JOIN note_parents t ON t.child=n.id WHERE n.kind='markdown'").map_err(err)?;
+fn locals(db: &Connection, video: bool) -> Result<BTreeMap<String, (Doc, String)>> {
+    let mut stmt=db.prepare("SELECT n.id,n.kind,n.title,n.body,f.name,t.parent,n.trashed FROM notes n LEFT JOIN folders f ON n.folder=f.id LEFT JOIN note_parents t ON t.child=n.id WHERE n.kind='markdown' OR ?").map_err(err)?;
     let rows = stmt
-        .query_map([], |r| {
+        .query_map([video], |r| {
             let body: String = r.get(3)?;
             let doc = Doc {
                 id: r.get(0)?,
@@ -154,11 +156,27 @@ fn locals(db: &Connection) -> Result<BTreeMap<String, (Doc, String)>> {
                 folder: r.get(4)?,
                 parent: r.get(5)?,
                 trashed: r.get(6)?,
+                parts: BTreeMap::new(),
             };
             Ok((doc.id.clone(), (doc, body)))
         })
         .map_err(err)?;
-    rows.collect::<rusqlite::Result<_>>().map_err(err)
+    let mut all = rows
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()
+        .map_err(err)?;
+    if video {
+        let mut q=db.prepare("SELECT note,part,data FROM assets WHERE part IN ('json','draft.json','refs.json','writer.txt')").map_err(err)?;
+        let mut entries = q.query([]).map_err(err)?;
+        while let Some(row) = entries.next().map_err(err)? {
+            if let Some((doc, _)) = all.get_mut(&row.get::<_, String>(0).map_err(err)?) {
+                doc.parts.insert(
+                    row.get(1).map_err(err)?,
+                    hash(&row.get::<_, Vec<u8>>(2).map_err(err)?),
+                );
+            }
+        }
+    }
+    Ok(all)
 }
 fn base(db: &Connection, v: &Vault, id: &str) -> Result<Option<String>> {
     db.query_row(
@@ -184,6 +202,17 @@ fn publish(v: &Vault, change: &Change) -> Result<String> {
     Ok(key)
 }
 fn upload(db: &Connection, v: &Vault, d: &Doc, body: &str) -> Result<()> {
+    for (part, key) in &d.parts {
+        let bytes: Vec<u8> = db
+            .query_row(
+                "SELECT data FROM assets WHERE note=? AND part=?",
+                params![d.id, part],
+                |r| r.get(0),
+            )
+            .map_err(err)?;
+        validate_part(part, &bytes)?;
+        put(&directory(v, "Videos")?, key, ext(part), &bytes)?;
+    }
     put(&directory(v, "Notes")?, &d.body, "md", body.as_bytes())?;
     for name in body.lines().filter_map(crate::attachments::reference) {
         let png: Vec<u8> = db
@@ -195,18 +224,75 @@ fn upload(db: &Connection, v: &Vault, d: &Doc, body: &str) -> Result<()> {
     }
     Ok(())
 }
-fn receive(db: &Connection, v: &Vault, d: &Doc) -> Result<()> {
-    let body = String::from_utf8(read(
-        &directory(v, "Notes")?.join(format!("{}.md", d.body)),
-        &d.body,
-    )?)
-    .map_err(err)?;
+
+fn ext(name: &str) -> &'static str {
+    if name == "writer.txt" { "txt" } else { "json" }
+}
+fn validate_part(part: &str, data: &[u8]) -> Result<()> {
+    match part {
+        "json" => {
+            serde_json::from_slice::<Vec<crate::Cue>>(data).map_err(err)?;
+        }
+        "draft.json" => {
+            let d = serde_json::from_slice::<crate::draft::Draft>(data).map_err(err)?;
+            if !crate::draft::INTERVALS.contains(&d.step)
+                || !d.rows.windows(2).all(|w| w[0].ms < w[1].ms)
+            {
+                return Err("초안의 시간 순서를 확인하세요.".into());
+            }
+        }
+        "refs.json" => {
+            serde_json::from_slice::<Vec<crate::references::Reference>>(data).map_err(err)?;
+        }
+        "writer.txt" => {
+            std::str::from_utf8(data).map_err(err)?;
+        }
+        _ => return Err("지원하지 않는 대본 파일이에요.".into()),
+    }
+    Ok(())
+}
+struct Payload {
+    body: String,
+    images: BTreeMap<String, Vec<u8>>,
+    parts: BTreeMap<String, Vec<u8>>,
+}
+fn fetch(v: &Vault, d: &Doc) -> Result<Option<Payload>> {
+    let path = directory(v, "Notes")?.join(format!("{}.md", d.body));
+    if !path.try_exists().map_err(err)? {
+        return Ok(None);
+    }
+    let body = String::from_utf8(read(&path, &d.body)?).map_err(err)?;
+    let mut images = BTreeMap::new();
+    let mut parts = BTreeMap::new();
     for name in body.lines().filter_map(crate::attachments::reference) {
         let key = &name[7..71];
-        let data = read(
-            &directory(v, "Attachments")?.join(format!("{key}.png")),
-            key,
-        )?;
+        let p = directory(v, "Attachments")?.join(format!("{key}.png"));
+        if !p.try_exists().map_err(err)? {
+            return Ok(None);
+        }
+        images.insert(name.to_owned(), read(&p, key)?);
+    }
+    for (part, key) in &d.parts {
+        if !digest(key) || d.kind != "video" {
+            return Err("잘못된 영상 자료예요.".into());
+        }
+        let p = directory(v, "Videos")?.join(format!("{key}.{}", ext(part)));
+        if !p.try_exists().map_err(err)? {
+            return Ok(None);
+        }
+        let data = read(&p, key)?;
+        validate_part(part, &data)?;
+        parts.insert(part.clone(), data);
+    }
+    Ok(Some(Payload {
+        body,
+        images,
+        parts,
+    }))
+}
+fn receive(db: &Connection, d: &Doc, payload: &Payload) -> Result<()> {
+    let body = &payload.body;
+    for (name, data) in &payload.images {
         db.execute(
             "INSERT OR IGNORE INTO note_images VALUES(?,?)",
             params![name, data],
@@ -221,6 +307,16 @@ fn receive(db: &Connection, v: &Vault, d: &Doc) -> Result<()> {
  ON CONFLICT(id) DO UPDATE SET title=excluded.title,body=excluded.body,folder=excluded.folder,trashed=excluded.trashed,revision=revision+1,updated=unixepoch() WHERE notes.kind=excluded.kind",params![d.id,d.kind,d.title,body,d.folder,d.trashed]).map_err(err)?;
     if n != 1 {
         return Err("노트 종류가 달라 동기화를 중지했어요.".into());
+    }
+    if d.kind == "video" {
+        db.execute("DELETE FROM assets WHERE note=? AND part IN ('json','draft.json','refs.json','writer.txt')",[&d.id]).map_err(err)?;
+        for (part, data) in &payload.parts {
+            db.execute(
+                "INSERT INTO assets VALUES(?,?,?)",
+                params![d.id, part, data],
+            )
+            .map_err(err)?;
+        }
     }
     db.execute("DELETE FROM note_parents WHERE child=?", [&d.id])
         .map_err(err)?;
@@ -257,7 +353,7 @@ pub fn run(root: &Path, v: &Vault, protect: Option<&str>) -> Result<Report> {
         }
     }
     let names = records::<String>(&folders)?;
-    let local = locals(&db.0)?;
+    let local = locals(&db.0, v.video)?;
     let remote = heads(&changes);
     for (id, (d, body)) in &local {
         let last = base(&db.0, v, id)?;
@@ -295,24 +391,28 @@ pub fn run(root: &Path, v: &Vault, protect: Option<&str>) -> Result<Report> {
         }
         let key = &keys[0];
         let d = &changes[key].doc;
-        if d.kind != "markdown" || local.get(&id).is_some_and(|(old, _)| old == d) {
+        if (!v.video && d.kind == "video") || local.get(&id).is_some_and(|(old, _)| old == d) {
             continue;
         }
         if protect == Some(id.as_str()) {
             report.waiting += 1;
             continue;
         }
-        incoming.push((key.clone(), d));
+        let Some(payload) = fetch(v, d)? else {
+            report.waiting += 1;
+            continue;
+        };
+        incoming.push((key.clone(), d, payload));
     }
     // iCloud can deliver child revisions before a parent, including entire subtrees.
     loop {
         let known: BTreeSet<String> = local
             .keys()
             .cloned()
-            .chain(incoming.iter().map(|(_, d)| d.id.clone()))
+            .chain(incoming.iter().map(|(_, d, _)| d.id.clone()))
             .collect();
         let before = incoming.len();
-        incoming.retain(|(_, d)| d.parent.as_ref().is_none_or(|id| known.contains(id)));
+        incoming.retain(|(_, d, _)| d.parent.as_ref().is_none_or(|id| known.contains(id)));
         report.waiting += before - incoming.len();
         if before == incoming.len() {
             break;
@@ -320,7 +420,7 @@ pub fn run(root: &Path, v: &Vault, protect: Option<&str>) -> Result<Report> {
     }
     v.verify()?;
     let tx = db.0.transaction().map_err(err)?;
-    if !incoming.is_empty() && locals(&tx)? != local {
+    if !incoming.is_empty() && locals(&tx, v.video)? != local {
         return Err("편집 중인 변경을 다음 동기화에서 확인합니다.".into());
     }
     for name in names.values() {
@@ -328,12 +428,12 @@ pub fn run(root: &Path, v: &Vault, protect: Option<&str>) -> Result<Report> {
             .execute("INSERT OR IGNORE INTO folders(name) VALUES(?)", [name])
             .map_err(err)?;
     }
-    for (key, d) in &incoming {
-        receive(&tx, v, d)?;
+    for (key, d, payload) in &incoming {
+        receive(&tx, d, payload)?;
         remember(&tx, v, &d.id, key)?;
         report.received += 1;
     }
-    for (_, d) in &incoming {
+    for (_, d, _) in &incoming {
         link(&tx, d)?;
     }
     tx.commit().map_err(err)?;
@@ -440,5 +540,113 @@ mod partial {
         fs::rename(temp.path().join("later"), path).unwrap();
         run(&b, &vault, None).unwrap();
         assert_eq!(other.tree().unwrap().children(&p.id), &[child.id]);
+    }
+}
+
+#[cfg(test)]
+mod video_tests {
+    use super::*;
+    use crate::{library, script::Cue};
+    #[test]
+    fn video_assets_follow_note_but_file_locations_are_private() {
+        let t = tempfile::tempdir().unwrap();
+        let a = t.path().join("a");
+        let b = t.path().join("b");
+        let s = t.path().join("shared");
+        fs::create_dir(&s).unwrap();
+        let left = Store::open(&a).unwrap();
+        let mut right = Store::open(&b).unwrap();
+        let mut v = Vault::connect(&a, &s).unwrap();
+        let path = a.join("private-folder").join("촬영.mp4");
+        let script = library::attach(&a, &path).unwrap();
+        let id = script.file_stem().unwrap().to_str().unwrap();
+        let cues = vec![Cue {
+            ms: 3545,
+            text: "안녕 🎬".into(),
+        }];
+        library::apply(&script, &cues, &Default::default()).unwrap();
+        library::save(&script.with_extension("writer.txt"), "작가 메모".as_bytes()).unwrap();
+        library::save(&script.with_extension("refs.json"),br#"[{"url":"https://youtu.be/abcdefghijk","title":"clip","enabled":true,"style":"casual"}]"#).unwrap();
+        run(&a, &v, None).unwrap();
+        assert!(log(&v).unwrap().is_empty());
+        v.video = true;
+        run(&a, &v, None).unwrap();
+        assert!(
+            !String::from_utf8(json(&log(&v).unwrap()).unwrap())
+                .unwrap()
+                .contains("private-folder")
+        );
+        run(&b, &v, None).unwrap();
+        let n = right.get(id).unwrap();
+        assert_eq!(n.movie, None);
+        assert_eq!(right.cues(id).unwrap(), cues);
+        let local = b.join("다른 위치.mp4");
+        fs::write(&local, b"movie").unwrap();
+        library::relink(&mut right.0, &n, &local).unwrap();
+        let p = library::attach(&b, &local).unwrap();
+        assert_eq!(
+            library::text(&p.with_extension("writer.txt")).unwrap(),
+            "작가 메모"
+        );
+        assert_eq!(crate::references::load(&p).unwrap()[0].title, "clip");
+        assert!(library::read(&p.with_extension("draft.json")).is_ok());
+        assert_eq!(run(&b, &v, None).unwrap().sent, 0);
+        library::save(&p, b"[]").unwrap();
+        run(&b, &v, None).unwrap();
+        assert!(run(&a, &v, Some(id)).unwrap().waiting > 0);
+        assert_eq!(left.cues(id).unwrap(), cues);
+        run(&a, &v, None).unwrap();
+        assert!(left.cues(id).unwrap().is_empty());
+        assert_eq!(left.get(id).unwrap().movie.as_deref(), path.to_str());
+    }
+}
+
+#[cfg(test)]
+mod same_path {
+    use super::*;
+    #[test]
+    fn imported_video_keeps_custom_title_on_first_local_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let db = Store::open(root).unwrap();
+        let path = root.join("clip.mp4");
+        let script = crate::library::attach(root, &path).unwrap();
+        let id = script.file_stem().unwrap().to_str().unwrap();
+        db.0.execute(
+            "UPDATE notes SET movie=NULL,title='내 제목' WHERE id=?",
+            [id],
+        )
+        .unwrap();
+        crate::library::attach(root, &path).unwrap();
+        assert_eq!(db.get(id).unwrap().title, "내 제목");
+    }
+}
+
+#[cfg(test)]
+mod pending {
+    use super::*;
+    #[test]
+    fn missing_markdown_waits_without_blocking_other_documents() {
+        let tmp = tempfile::tempdir().unwrap();
+        let s = tmp.path().join("s");
+        fs::create_dir(&s).unwrap();
+        let a = tmp.path().join("a");
+        let b = tmp.path().join("b");
+        let left = Store::open(&a).unwrap();
+        let right = Store::open(&b).unwrap();
+        let v = Vault::connect(&a, &s).unwrap();
+        let n = left.create("늦음", "보류", None).unwrap();
+        let m = left.create("나머지", "도착", None).unwrap();
+        run(&a, &v, None).unwrap();
+        let path = s
+            .join("Notes")
+            .join(format!("{}.md", hash("보류".as_bytes())));
+        fs::rename(&path, tmp.path().join("tmp")).unwrap();
+        assert_eq!(run(&b, &v, None).unwrap().waiting, 1);
+        assert!(right.get(&n.id).is_err());
+        assert_eq!(right.get(&m.id).unwrap().body, "도착");
+        fs::rename(tmp.path().join("tmp"), path).unwrap();
+        run(&b, &v, None).unwrap();
+        assert_eq!(right.get(&n.id).unwrap().body, "보류");
     }
 }

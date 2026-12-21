@@ -18,6 +18,8 @@ fn err(e: impl std::fmt::Display) -> String {
 pub struct Vault {
     #[serde(default)]
     pub auto: bool,
+    #[serde(default)]
+    pub video: bool,
     pub path: PathBuf,
     pub id: String,
 }
@@ -65,6 +67,7 @@ impl Vault {
             path,
             id,
             auto: false,
+            video: false,
         })
     }
     pub fn verify(&self) -> Result<(), String> {
@@ -162,6 +165,27 @@ impl Studio {
 }
 
 impl Studio {
+    pub fn toggle_video_sync(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut v) = self.cloud.vault.clone().filter(|_| !self.cloud.busy) else {
+            return;
+        };
+        v.video = !v.video;
+        let enabled = v.video;
+        self.cloud.status = match self.cloud.set(Some(v)) {
+            Ok(_) if enabled => "자동 동기화에 영상 대본을 포함합니다.",
+            Ok(_) => "영상 대본 동기화를 멈췄어요. 기존 파일은 유지됩니다.",
+            Err(e) => {
+                self.cloud.status = e;
+                cx.notify();
+                return;
+            }
+        }
+        .into();
+        if enabled {
+            self.sync_cloud(w, cx)
+        }
+        cx.notify();
+    }
     pub fn enable_cloud(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.cloud.busy {
             return;
