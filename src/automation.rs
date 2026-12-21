@@ -142,17 +142,34 @@ impl Studio {
         cx.notify();
     }
 
-    pub fn engine(&self, p: &Panel) -> Engine {
-        self.engines
-            .get(&p.route())
-            .cloned()
-            .unwrap_or(if cfg!(windows) {
-                Engine::Codex
-            } else {
-                Engine::Mac
-            })
+    pub fn default_provider(&self) -> Provider {
+        if let Some((name, target)) = self
+            .default_bot
+            .as_ref()
+            .filter(|route| self.hooks.contains_key(*route))
+        {
+            Provider::Grok(name.clone(), target.clone())
+        } else {
+            self.prefs.base_ai()
+        }
     }
-
+    pub fn engine(&self, p: &Panel) -> Engine {
+        if let Some(engine) = self.engines.get(&p.route()) {
+            return engine.clone();
+        }
+        if let Some(hook) = self
+            .default_bot
+            .as_ref()
+            .and_then(|route| self.hooks.get(route))
+        {
+            return Engine::Bot(hook.clone());
+        }
+        if self.prefs.base_ai() == Provider::Mac {
+            Engine::Mac
+        } else {
+            Engine::Codex
+        }
+    }
     pub fn ai_page(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = &mut self.assistant else { return };
         if p.job.is_some() {
@@ -166,6 +183,9 @@ impl Studio {
     }
 
     pub fn provider(&self, p: &Panel) -> Provider {
+        if !self.engines.contains_key(&p.route()) {
+            return self.default_provider();
+        }
         match self.engine(p) {
             Engine::Mac => Provider::Mac,
             Engine::Codex => Provider::Codex,
@@ -397,7 +417,14 @@ impl Studio {
                 }
             }
         } else {
-            self.engines.remove(&p.route());
+            self.engines.insert(
+                p.route(),
+                if cfg!(windows) {
+                    Engine::Codex
+                } else {
+                    Engine::Mac
+                },
+            );
         }
         self.ai_page(Page::Scene, w, cx);
     }

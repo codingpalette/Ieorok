@@ -52,6 +52,8 @@ impl Tab {
             (Self::Appearance, "외형", icon(IconName::Palette)),
             (Self::Sync, "보관함 및 동기화", icon(IconName::Folder)),
             (Self::Backup, "백업", icon(IconName::ArrowDown)),
+            (Self::Video, "영상", glyphs::glyph(glyphs::FILM)),
+            (Self::Ai, "AI 연결", icon(IconName::Bot)),
             (Self::Mcp, "MCP 연결", glyphs::glyph(glyphs::PLUG)),
         ]
     }
@@ -66,12 +68,16 @@ impl Studio {
             self.pause();
         }
         w.focus(&self.focus);
+        if tab != Tab::Ai {
+            self.hook_fields = None;
+        }
         self.settings = Some(tab);
         self.cloud.panel = tab == Tab::Sync;
         self.cloud.history = None;
         cx.notify()
     }
     pub fn close_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.hook_fields = None;
         self.settings = None;
         self.cloud.panel = false;
         self.cloud.history = None;
@@ -91,6 +97,7 @@ impl Studio {
         let mut next = self.prefs.clone();
         change(&mut next);
         next.editor.normalize();
+        next.playback.normalize();
         match crate::settings::Preferences::load(&folder()).and_then(|_| next.save(&folder())) {
             Ok(()) => {
                 self.prefs = next;
@@ -163,6 +170,8 @@ impl Studio {
             Tab::Appearance => self.appearance_page(cx),
             Tab::Sync => self.cloud_content(cx),
             Tab::Backup => self.backup_page(cx),
+            Tab::Video => self.video_page(cx),
+            Tab::Ai => self.ai_settings(cx),
             Tab::Mcp => self.mcp_page(cx),
         };
         let bounds = w.viewport_size();

@@ -8,6 +8,7 @@ mod companion;
 mod desk;
 pub mod glyphs;
 mod live;
+pub(crate) mod media;
 mod navigation;
 mod palette;
 mod preferences;
@@ -320,7 +321,7 @@ impl Studio {
 
     fn controls(&self, cx: &mut Context<Self>) -> Div {
         let enabled = self.duration > 0;
-        let control = |id, label: &'static str| {
+        let control = |id, label: String| {
             row()
                 .id(id)
                 .justify_center()
@@ -374,14 +375,21 @@ impl Studio {
                         row()
                             .gap_2()
                             .child(
-                                control("rewind", "−3s").on_click(cx.listener(|s, _, _, cx| {
-                                    s.seek(s.position.saturating_sub(3000), cx)
-                                })),
+                                control("rewind", format!("−{}s", self.prefs.playback.seek))
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        s.seek(
+                                            s.position.saturating_sub(s.prefs.playback.step()),
+                                            cx,
+                                        )
+                                    })),
                             )
                             .child(play)
-                            .child(control("forward", "+3s").on_click(
-                                cx.listener(|s, _, _, cx| s.seek(s.position + 3000, cx)),
-                            )),
+                            .child(
+                                control("forward", format!("+{}s", self.prefs.playback.seek))
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        s.seek(s.position + s.prefs.playback.step(), cx)
+                                    })),
+                            ),
                     )
                     .child(
                         row().flex_1().justify_end().child(
@@ -396,7 +404,7 @@ impl Studio {
                                 .when(enabled, |d| {
                                     d.cursor_pointer().hover(|d| d.bg(tone(0x494e5f))).on_click(
                                         cx.listener(|s, _, _, cx| {
-                                            let speeds = [0.5, 0.75, 1., 1.25, 1.5, 2.];
+                                            let speeds = crate::settings::SPEEDS;
                                             let i = speeds
                                                 .iter()
                                                 .position(|v| *v == s.speed)
@@ -502,7 +510,7 @@ impl Studio {
             .child(bold().text_size(px(19.)).mb_1().child(if self.duration>0 {"첫 대사를 기록해 보세요"} else {"장면을 보며 대사 쓰기"}))
             .child(div().text_color(tone(MUTED)).text_size(px(14.)).line_height(px(23.)).mb_4()
                 .child(platform::shortcut("원하는 장면에서 ⌘ Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요.","원하는 장면에서 Ctrl+Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요.")))
-            .children([("대사 쓰기 / 완료 후 재생",platform::shortcut("⌘ Enter","Ctrl+Enter")),("재생 / 일시 정지",platform::shortcut("⌘ K","Ctrl+K")),("3초 전후로 이동",platform::shortcut("⌘ ⌥ ←  →","Ctrl+Alt+←  →")),("영상 열기",platform::shortcut("⌘ O","Ctrl+O"))].into_iter().map(|(name,binding)|
+            .children([("대사 쓰기 / 완료",platform::shortcut("⌘ Enter","Ctrl+Enter")),("재생 / 일시 정지",platform::shortcut("⌘ K","Ctrl+K")),("앞뒤로 이동",platform::shortcut("⌘ ⌥ ←  →","Ctrl+Alt+←  →")),("영상 열기",platform::shortcut("⌘ O","Ctrl+O"))].into_iter().map(|(name,binding)|
                 row().justify_between().h(px(37.)).child(name).child(key(binding))))
     }
 
@@ -814,7 +822,7 @@ impl Render for Studio {
                         d.child("Esc   대사 목록으로 돌아가기")
                     })
                     .when(self.duration > 0 && self.assistant.is_none(), |d| {
-                        d.child(platform::shortcut("⌘ K   재생 / 정지       ⌘ ⌥ ←  →   3초 이동       ⌘ E   내보내기","Ctrl+K   재생 / 정지       Ctrl+Alt+←  →   3초 이동       Ctrl+E   내보내기"))
+                        d.child(platform::shortcut("⌘ K   재생 / 정지       ⌘ ⌥ ←  →   앞뒤 이동       ⌘ E   내보내기","Ctrl+K   재생 / 정지       Ctrl+Alt+←  →   앞뒤 이동       Ctrl+E   내보내기"))
                     }),
             ).when_some(self.settings,|r,tab|r.child(self.settings_modal(tab,w,cx)))
     }

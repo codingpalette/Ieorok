@@ -63,6 +63,8 @@ struct Studio {
     before_settings: Option<FocusHandle>,
     prefs: settings::Preferences,
     pref_error: String,
+    default_bot: Option<(String, String)>,
+    hook_fields: Option<ui::media::HookFields>,
     cloud: cloud::Cloud,
     #[cfg(any(test, windows))]
     checking: bool,
@@ -100,6 +102,8 @@ impl Studio {
         let prefs = settings::Preferences::load(&folder());
         let mut studio = Self {
             settings: None,
+            default_bot: None,
+            hook_fields: None,
             before_settings: None,
             pref_error: prefs.as_ref().err().cloned().unwrap_or_default(),
             prefs: prefs.unwrap_or_default(),
@@ -281,6 +285,7 @@ impl Studio {
         self.sharing = None;
         self.desk = None;
         self.player = Some(Rc::new(player));
+        self.speed = self.prefs.playback.speed();
         self.position = 0;
         self.pending_seek = None;
         self.playing = false;
@@ -489,7 +494,7 @@ impl Studio {
     fn commit_or_stamp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.edit.is_none() {
             self.edit_at(None, window, cx);
-        } else if self.finish(window, cx) && !self.playing {
+        } else if self.finish(window, cx) && self.prefs.playback.resume && !self.playing {
             self.toggle(cx);
         }
     }
@@ -688,9 +693,11 @@ impl Studio {
                 self.finish(window, cx);
             }
             "left" if plain || (cmd && key.modifiers.alt) => {
-                self.seek(self.position.saturating_sub(3000), cx)
+                self.seek(self.position.saturating_sub(self.prefs.playback.step()), cx)
             }
-            "right" if plain || (cmd && key.modifiers.alt) => self.seek(self.position + 3000, cx),
+            "right" if plain || (cmd && key.modifiers.alt) => {
+                self.seek(self.position + self.prefs.playback.step(), cx)
+            }
             "z" if cmd && self.edit.is_none() => self.undo_remove(cx),
             "s" if cmd => self.sync_input(cx),
             _ => return,

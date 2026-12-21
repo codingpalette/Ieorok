@@ -73,6 +73,7 @@ impl Studio {
         if !self.sync_note(cx) {
             return;
         }
+        let lead = self.default_provider();
         let Some(d) = &mut self.desk else { return };
         let Some(e) = &mut d.editor else { return };
         if e.note.trashed {
@@ -102,7 +103,7 @@ impl Studio {
             let key = cx.new(|cx| InputState::new(w, cx).masked(true).placeholder("웹훅 키"));
             e.ai = Some(Session {
                 cut,
-                lead: Provider::initial(),
+                lead,
                 reviewer: None,
                 ask,
                 selected: vec![],
