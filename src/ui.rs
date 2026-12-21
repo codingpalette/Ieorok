@@ -9,7 +9,9 @@ mod desk;
 pub mod glyphs;
 mod live;
 mod navigation;
+mod palette;
 mod preferences;
+use palette::{FILL, SURFACE, tone};
 mod tasks;
 mod writer_panel;
 
@@ -33,24 +35,25 @@ const PLAYER: u32 = 0x22242d;
 
 pub fn apply_theme(cx: &mut App) {
     let theme = Theme::global_mut(cx);
-    theme.primary = rgb(ACCENT).into();
+    theme.primary = tone(FILL).into();
     theme.primary_foreground = rgb(WHITE).into();
-    theme.primary_hover = rgb(ACCENT_HOVER).into();
-    theme.primary_active = rgb(ACCENT_HOVER).into();
-    theme.link = rgb(ACCENT).into();
-    theme.link_hover = rgb(ACCENT_HOVER).into();
-    theme.link_active = rgb(ACCENT_HOVER).into();
-    theme.accent = rgb(PALE).into();
-    theme.accent_foreground = rgb(ACCENT).into();
-    theme.list_active = rgb(SELECTED).into();
-    theme.list_hover = rgb(PALE).into();
-    theme.list_active_border = rgb(ACCENT_BORDER).into();
-    theme.caret = rgb(ACCENT).into();
-    theme.ring = rgb(0x6475e0).into();
-    theme.foreground = rgb(INK).into();
-    theme.muted_foreground = rgb(MUTED).into();
-    theme.input = rgb(BORDER).into();
-    theme.selection = rgba(0x526aff38).into();
+    theme.primary_hover = tone(ACCENT_HOVER).into();
+    theme.primary_active = tone(ACCENT_HOVER).into();
+    theme.link = tone(ACCENT).into();
+    theme.link_hover = tone(ACCENT_HOVER).into();
+    theme.link_active = tone(ACCENT_HOVER).into();
+    theme.accent = tone(PALE).into();
+    theme.accent_foreground = tone(ACCENT).into();
+    theme.list_active = tone(SELECTED).into();
+    theme.list_hover = tone(PALE).into();
+    theme.list_active_border = tone(ACCENT_BORDER).into();
+    theme.caret = tone(ACCENT).into();
+    theme.ring = tone(ACCENT).into();
+    theme.foreground = tone(INK).into();
+    theme.muted_foreground = tone(MUTED).into();
+    theme.input = tone(BORDER).into();
+    theme.selection = Hsla::from(tone(ACCENT)).opacity(0.25);
+    theme.background = tone(SURFACE).into();
     theme.shadow = false;
 }
 
@@ -61,9 +64,9 @@ fn tool(id: &'static str, label: &'static str, glyph: Icon) -> Stateful<Div> {
         .flex_shrink_0()
         .justify_center()
         .rounded(px(6.))
-        .text_color(rgb(DIM))
+        .text_color(tone(DIM))
         .cursor_pointer()
-        .hover(|d| d.bg(rgb(HOVER)).text_color(rgb(INK)))
+        .hover(|d| d.bg(tone(HOVER)).text_color(tone(INK)))
         .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label).build(w, cx))
         .child(glyph)
 }
@@ -92,12 +95,12 @@ fn key(name: &'static str) -> Div {
         .h(px(24.))
         .min_w(px(25.))
         .px_2()
-        .bg(rgb(SUBTLE))
+        .bg(tone(SUBTLE))
         .border_1()
-        .border_color(rgb(BORDER))
+        .border_color(tone(BORDER))
         .rounded(px(5.))
         .text_size(px(12.))
-        .text_color(rgb(DIM))
+        .text_color(tone(DIM))
         .child(name)
 }
 
@@ -113,14 +116,14 @@ fn button(id: &'static str, label: &'static str, primary: bool) -> Stateful<Div>
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .when(primary, |d| {
-            d.bg(rgb(ACCENT))
+            d.bg(tone(FILL))
                 .text_color(rgb(WHITE))
-                .hover(|d| d.bg(rgb(ACCENT_HOVER)))
+                .hover(|d| d.bg(tone(ACCENT_HOVER)))
         })
         .when(!primary, |d| {
-            d.bg(rgb(SUBTLE))
-                .text_color(rgb(DIM))
-                .hover(|d| d.bg(rgb(HOVER)).text_color(rgb(INK)))
+            d.bg(tone(SUBTLE))
+                .text_color(tone(DIM))
+                .hover(|d| d.bg(tone(HOVER)).text_color(tone(INK)))
         })
         .when(!label.is_empty(), |d| d.child(label))
 }
@@ -132,8 +135,8 @@ fn logo() -> Div {
         .rounded(px(6.))
         .bg(linear_gradient(
             162.,
-            linear_color_stop(rgb(0x637dff), 0.),
-            linear_color_stop(rgb(0x3040cc), 1.),
+            linear_color_stop(tone(0x637dff), 0.),
+            linear_color_stop(tone(0x3040cc), 1.),
         ))
         .justify_center()
         .gap(px(2.))
@@ -155,24 +158,24 @@ impl Studio {
             .h(px(54.))
             .flex_shrink_0()
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(tone(BORDER))
             .px_4()
             .gap_2()
             .child(
                 button("library", "", false)
-                    .bg(rgb(WHITE))
+                    .bg(tone(SURFACE))
                     .px_2()
                     .child(icon(IconName::ChevronLeft))
                     .child("노트")
                     .on_click(cx.listener(|s, _, w, cx| s.notebook(w, cx))),
             )
-            .child(div().h(px(18.)).w(px(1.)).bg(rgb(BORDER)).mx_1())
+            .child(div().h(px(18.)).w(px(1.)).bg(tone(BORDER)).mx_1())
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_color(rgb(MUTED))
+                    .text_color(tone(MUTED))
                     .child(movie.unwrap_or_else(|| "롱폼 대사 편집기".into())),
             )
             .child(self.settings_button(cx))
@@ -191,7 +194,7 @@ impl Studio {
                         d.w_auto().px_2().gap_1().child("공유 중")
                     })
                     .when(self.sharing.is_some(), |d| {
-                        d.text_color(rgb(0x137454)).bg(rgb(0xe5f8f0))
+                        d.text_color(tone(0x137454)).bg(tone(0xe5f8f0))
                     })
                     .on_click(cx.listener(|s, _, w, cx| {
                         if s.sharing.is_some() {
@@ -233,9 +236,9 @@ impl Studio {
             .when(self.duration > 0 && platform::AI, |d| {
                 d.child(
                     button("writer", "", false)
-                        .bg(rgb(PALE))
-                        .text_color(rgb(ACCENT))
-                        .hover(|d| d.bg(rgb(SELECTED)))
+                        .bg(tone(PALE))
+                        .text_color(tone(ACCENT))
+                        .hover(|d| d.bg(tone(SELECTED)))
                         .child(if self.assistant.is_some() {
                             glyphs::glyph(glyphs::NOTES)
                         } else {
@@ -276,15 +279,17 @@ impl Studio {
                         let progress = width * ratio.clamp(0., 1.);
                         let bar =
                             |width| Bounds::new(point(left, center - px(2.)), size(width, px(4.)));
-                        w.paint_quad(fill(bar(width), rgb(0x505463)).corner_radii(px(2.)));
-                        w.paint_quad(fill(bar(progress), rgb(ACCENT_ON_DARK)).corner_radii(px(2.)));
+                        w.paint_quad(fill(bar(width), tone(0x505463)).corner_radii(px(2.)));
+                        w.paint_quad(
+                            fill(bar(progress), tone(ACCENT_ON_DARK)).corner_radii(px(2.)),
+                        );
                         for mark in marks {
                             w.paint_quad(fill(
                                 Bounds::new(
                                     point(left + width * mark, center - px(5.)),
                                     size(px(2.), px(10.)),
                                 ),
-                                rgb(PALE),
+                                tone(PALE),
                             ));
                         }
                         w.paint_quad(
@@ -325,7 +330,7 @@ impl Studio {
                 .font_weight(FontWeight::MEDIUM)
                 .child(label)
                 .when(enabled, |d| {
-                    d.cursor_pointer().hover(|d| d.bg(rgb(0x3b3f4c)))
+                    d.cursor_pointer().hover(|d| d.bg(tone(0x3b3f4c)))
                 })
         };
         let mut play = row()
@@ -333,14 +338,14 @@ impl Studio {
             .justify_center()
             .rounded_full()
             .size(px(38.))
-            .text_color(rgb(INK))
-            .bg(rgb(WHITE))
+            .text_color(tone(INK))
+            .bg(tone(SURFACE))
             .text_size(px(17.))
             .child(if self.playing { "❚❚" } else { "▶" });
         if enabled {
             play = play
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(SELECTED)))
+                .hover(|d| d.bg(tone(SELECTED)))
                 .on_click(cx.listener(|s, _, _, cx| s.toggle(cx)));
         }
         column()
@@ -349,7 +354,7 @@ impl Studio {
             .pb_3()
             .pt_1()
             .gap_1()
-            .bg(rgb(PLAYER))
+            .bg(tone(PLAYER))
             .text_color(rgb(WHITE))
             .when(!enabled, |d| d.opacity(0.45))
             .child(self.track_bar(cx))
@@ -361,8 +366,8 @@ impl Studio {
                             .gap_2()
                             .flex_1()
                             .child(time(self.position))
-                            .child(div().text_color(rgb(0x9499ab)).child("/"))
-                            .child(time(self.duration).text_color(rgb(0xbfc3d0))),
+                            .child(div().text_color(tone(0x9499ab)).child("/"))
+                            .child(time(self.duration).text_color(tone(0xbfc3d0))),
                     )
                     .child(
                         row()
@@ -385,10 +390,10 @@ impl Studio {
                                 .rounded_md()
                                 .px_3()
                                 .h(px(29.))
-                                .bg(rgb(0x333643))
+                                .bg(tone(0x333643))
                                 .child(format!("{}×", self.speed))
                                 .when(enabled, |d| {
-                                    d.cursor_pointer().hover(|d| d.bg(rgb(0x494e5f))).on_click(
+                                    d.cursor_pointer().hover(|d| d.bg(tone(0x494e5f))).on_click(
                                         cx.listener(|s, _, _, cx| {
                                             let speeds = [0.5, 0.75, 1., 1.25, 1.5, 2.];
                                             let i = speeds
@@ -419,7 +424,7 @@ impl Studio {
             .items_center()
             .justify_center()
             .gap_4()
-            .bg(rgb(0x191b23));
+            .bg(tone(0x191b23));
         if let Some(player) = self.player.clone() {
             let hidden = self.settings.is_some();
             stage = stage
@@ -436,8 +441,8 @@ impl Studio {
             stage = stage
                 .bg(linear_gradient(
                     155.,
-                    linear_color_stop(rgb(0x343848), 0.),
-                    linear_color_stop(rgb(0x191b23), 1.),
+                    linear_color_stop(tone(0x343848), 0.),
+                    linear_color_stop(tone(0x191b23), 1.),
                 ))
                 .child(
                     row().gap(px(5.)).mb_3().children(
@@ -451,7 +456,7 @@ impl Studio {
                                 .w(px(5.))
                                 .h(px(h))
                                 .rounded_full()
-                                .bg(rgb(ACCENT_ON_DARK))
+                                .bg(tone(ACCENT_ON_DARK))
                                 .opacity(1. - (i as f32 - 6.).abs() * 0.115)
                         }),
                     ),
@@ -462,7 +467,7 @@ impl Studio {
                         .text_color(rgb(WHITE))
                         .child("영상을 여기에 놓으세요"),
                 )
-                .child(div().text_color(rgb(0xc3c7d5)).text_size(px(14.)).child(
+                .child(div().text_color(tone(0xc3c7d5)).text_size(px(14.)).child(
                     platform::shortcut(
                         "MP4, MOV 등 Mac에서 재생 가능한 영상",
                         "H.264 / AAC 형식의 MP4 권장",
@@ -477,7 +482,7 @@ impl Studio {
                         .child("영상 선택")
                         .child(
                             div()
-                                .text_color(rgb(PALE))
+                                .text_color(tone(PALE))
                                 .child(platform::shortcut("⌘ O", "Ctrl+O")),
                         )
                         .on_click(cx.listener(|s, _, w, cx| s.choose(false, w, cx))),
@@ -494,7 +499,7 @@ impl Studio {
     fn guide(&self) -> Div {
         column().flex_1().justify_center().px(px(38.)).gap_3()
             .child(bold().text_size(px(19.)).mb_1().child(if self.duration>0 {"첫 대사를 기록해 보세요"} else {"장면을 보며 대사 쓰기"}))
-            .child(div().text_color(rgb(MUTED)).text_size(px(14.)).line_height(px(23.)).mb_4()
+            .child(div().text_color(tone(MUTED)).text_size(px(14.)).line_height(px(23.)).mb_4()
                 .child(platform::shortcut("원하는 장면에서 ⌘ Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요.","원하는 장면에서 Ctrl+Enter를 누르면 영상이 멈추고 재생 시간이 자동으로 기록돼요.")))
             .children([("대사 쓰기 / 완료 후 재생",platform::shortcut("⌘ Enter","Ctrl+Enter")),("재생 / 일시 정지",platform::shortcut("⌘ K","Ctrl+K")),("3초 전후로 이동",platform::shortcut("⌘ ⌥ ←  →","Ctrl+Alt+←  →")),("영상 열기",platform::shortcut("⌘ O","Ctrl+O"))].into_iter().map(|(name,binding)|
                 row().justify_between().h(px(37.)).child(name).child(key(binding))))
@@ -521,14 +526,14 @@ impl Studio {
                     .p_3()
                     .gap_3()
                     .mb_1()
-                    .when(current, |d| d.bg(rgb(PALE)))
-                    .when(!current, |d| d.hover(|d| d.bg(rgb(SUBTLE))))
+                    .when(current, |d| d.bg(tone(PALE)))
+                    .when(!current, |d| d.hover(|d| d.bg(tone(SUBTLE))))
                     .child(
                         time(ms)
                             .id(("stamp", i))
                             .mt(px(1.))
                             .cursor_pointer()
-                            .text_color(rgb(ACCENT))
+                            .text_color(tone(ACCENT))
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 s.pause();
                                 s.seek(ms, cx)
@@ -542,7 +547,7 @@ impl Studio {
                             .cursor_text()
                             .text_size(px(15.))
                             .line_height(px(24.))
-                            .when(editing, |d| d.text_color(rgb(ACCENT)))
+                            .when(editing, |d| d.text_color(tone(ACCENT)))
                             .child(if cue.text.is_empty() {
                                 "작성 중…".to_string()
                             } else {
@@ -561,7 +566,7 @@ impl Studio {
         let mut panel = column()
             .flex_shrink_0()
             .border_t_1()
-            .border_color(rgb(BORDER))
+            .border_color(tone(BORDER))
             .p_4()
             .gap_3();
         if let Some(edit) = &self.edit {
@@ -570,7 +575,7 @@ impl Studio {
                 .child(
                     row()
                         .gap_3()
-                        .child(time(ms).text_color(rgb(ACCENT)))
+                        .child(time(ms).text_color(tone(ACCENT)))
                         .child(bold().child("대사 편집"))
                         .child(div().flex_1())
                         .child(
@@ -599,7 +604,7 @@ impl Studio {
                     div()
                         .w_full()
                         .border_1()
-                        .border_color(rgb(ACCENT_BORDER))
+                        .border_color(tone(ACCENT_BORDER))
                         .rounded_lg()
                         .p_2()
                         .child(Input::new(&edit.input).appearance(false).h(px(92.))),
@@ -609,7 +614,7 @@ impl Studio {
                         .gap_2()
                         .child(
                             button("delete", "삭제", false)
-                                .text_color(rgb(DANGER))
+                                .text_color(tone(DANGER))
                                 .on_click(cx.listener(|s, _, w, cx| s.remove(w, cx))),
                         )
                         .child(div().flex_1())
@@ -631,14 +636,14 @@ impl Studio {
             panel = panel.child(
                 button("new", "", true)
                     .h(px(38.))
-                    .bg(rgb(PALE))
-                    .text_color(rgb(ACCENT))
-                    .hover(|d| d.bg(rgb(SELECTED)))
+                    .bg(tone(PALE))
+                    .text_color(tone(ACCENT))
+                    .hover(|d| d.bg(tone(SELECTED)))
                     .child(icon(IconName::Plus))
                     .child("현재 시각에 대사 추가")
                     .child(
                         div()
-                            .text_color(rgb(ACCENT))
+                            .text_color(tone(ACCENT))
                             .child(platform::shortcut("⌘↵", "Ctrl+Enter")),
                     )
                     .on_click(cx.listener(|s, _, w, cx| s.edit_at(None, w, cx))),
@@ -655,7 +660,7 @@ impl Studio {
             .w(relative(0.405))
             .h_full()
             .min_w(px(375.))
-            .bg(rgb(WHITE))
+            .bg(tone(SURFACE))
             .child(
                 row()
                     .h(px(54.))
@@ -663,11 +668,11 @@ impl Studio {
                     .px_5()
                     .gap_2()
                     .border_b_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(tone(BORDER))
                     .child(bold().text_size(px(17.)).child("대사"))
                     .child(
                         div()
-                            .text_color(rgb(MUTED))
+                            .text_color(tone(MUTED))
                             .text_size(px(13.))
                             .child(self.cues.len().to_string()),
                     )
@@ -675,7 +680,7 @@ impl Studio {
                     .when(!self.cues.is_empty(), |d| {
                         d.child(
                             div()
-                                .text_color(rgb(MUTED))
+                                .text_color(tone(MUTED))
                                 .text_size(px(12.))
                                 .child("시간 클릭으로 장면 이동"),
                         )
@@ -700,8 +705,8 @@ impl Render for Studio {
                 .id("notebook")
                 .track_focus(&self.focus)
                 .size_full()
-                .bg(rgb(WHITE))
-                .text_color(rgb(INK))
+                .bg(tone(SURFACE))
+                .text_color(tone(INK))
                 .text_size(px(14.))
                 .relative()
                 .child(self.desk_view(d, w, cx))
@@ -723,8 +728,8 @@ impl Render for Studio {
         column()
             .id("studio").relative()
             .size_full()
-            .bg(rgb(WHITE))
-            .text_color(rgb(INK))
+            .bg(tone(SURFACE))
+            .text_color(tone(INK))
             .text_size(px(14.))
             .track_focus(&self.focus)
             .on_drop(cx.listener(|s, files: &ExternalPaths, w, cx| {
@@ -774,11 +779,11 @@ impl Render for Studio {
                     .px_5()
                     .gap_2()
                     .border_t_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(tone(BORDER))
                     .text_size(px(12.))
-                    .bg(rgb(PAPER))
-                    .text_color(rgb(MUTED))
-                    .child(div().rounded_full().size(px(7.)).bg(rgb(if self.dirty {
+                    .bg(tone(PAPER))
+                    .text_color(tone(MUTED))
+                    .child(div().rounded_full().size(px(7.)).bg(tone(if self.dirty {
                         DANGER
                     } else if self.duration > 0 {
                         0x31a77e
@@ -798,7 +803,7 @@ impl Render for Studio {
                                 div()
                                     .id("restore")
                                     .cursor_pointer()
-                                    .text_color(rgb(ACCENT))
+                                    .text_color(tone(ACCENT))
                                     .child(platform::shortcut("삭제 취소  ⌘Z","삭제 취소  Ctrl+Z"))
                                     .on_click(cx.listener(|s, _, _, cx| s.undo_remove(cx))),
                             )

@@ -21,9 +21,9 @@ impl Studio {
                     .px_3()
                     .text_size(px(14.))
                     .cursor_pointer()
-                    .text_color(rgb(MUTED))
-                    .hover(|v| v.bg(rgb(HOVER)))
-                    .when(b.filter == i, |v| v.bg(rgb(PALE)).text_color(rgb(ACCENT)))
+                    .text_color(tone(MUTED))
+                    .hover(|v| v.bg(tone(HOVER)))
+                    .when(b.filter == i, |v| v.bg(tone(PALE)).text_color(tone(ACCENT)))
                     .child(*name)
                     .on_click(cx.listener(move |s, _, _, cx| {
                         if let Some(b) = s.desk.as_mut().and_then(|d| d.board.as_mut()) {
@@ -66,7 +66,7 @@ impl Studio {
                     .gap_3()
                     .flex_shrink_0()
                     .border_b_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(tone(BORDER))
                     .child(
                         row()
                             .id(("check", i))
@@ -75,9 +75,9 @@ impl Studio {
                             .rounded(px(5.))
                             .cursor_pointer()
                             .border_1()
-                            .border_color(rgb(ACCENT))
+                            .border_color(tone(ACCENT))
                             .when(item.done, |v| {
-                                v.bg(rgb(ACCENT))
+                                v.bg(tone(FILL))
                                     .text_color(rgb(WHITE))
                                     .child(icon(IconName::Check).size(px(15.)))
                             })
@@ -92,11 +92,11 @@ impl Studio {
                             .min_w_0()
                             .cursor_pointer()
                             .gap_1()
-                            .hover(|v| v.text_color(rgb(ACCENT)))
+                            .hover(|v| v.text_color(tone(ACCENT)))
                             .child(
                                 div()
                                     .truncate()
-                                    .when(item.done, |v| v.text_color(rgb(MUTED)).line_through())
+                                    .when(item.done, |v| v.text_color(tone(MUTED)).line_through())
                                     .child(item.title.clone()),
                             )
                             .child(label(item.note.clone()).truncate())
@@ -122,7 +122,7 @@ impl Studio {
                             .px_2()
                             .py_1()
                             .text_size(px(13.))
-                            .text_color(rgb(if late {
+                            .text_color(tone(if late {
                                 DANGER
                             } else if item.due.is_some() {
                                 ACCENT
@@ -130,7 +130,7 @@ impl Studio {
                                 MUTED
                             }))
                             .cursor_pointer()
-                            .hover(|v| v.bg(rgb(PALE)))
+                            .hover(|v| v.bg(tone(PALE)))
                             .child(due)
                             .on_click(cx.listener(move |s, _, w, cx| s.pick_date(i, w, cx))),
                     ),
@@ -193,20 +193,20 @@ impl Studio {
                             .rounded_full()
                             .h(px(6.))
                             .flex_1()
-                            .bg(rgb(BORDER))
+                            .bg(tone(BORDER))
                             .child(
                                 div()
                                     .rounded_full()
                                     .h_full()
                                     .w(relative(rate as f32 / 100.))
-                                    .bg(rgb(ACCENT)),
+                                    .bg(tone(FILL)),
                             ),
                     )
                     .child(label(format!("완료 {done} / {total}   ·   {rate}%"))),
             )
             .child(filters)
             .when(!err.is_empty(), |v| {
-                v.child(label(err.to_owned()).text_color(rgb(DANGER)))
+                v.child(label(err.to_owned()).text_color(tone(DANGER)))
             })
             .child(list)
     }

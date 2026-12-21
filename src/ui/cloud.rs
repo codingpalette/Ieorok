@@ -46,7 +46,7 @@ impl Studio {
                 r.child(
                     label(c.status.clone())
                         .whitespace_normal()
-                        .text_color(rgb(DANGER)),
+                        .text_color(tone(DANGER)),
                 )
             })
     }
@@ -74,7 +74,7 @@ impl Studio {
                         .child(
                             label(format!("{} · {}", state, item.title))
                                 .whitespace_normal()
-                                .text_color(rgb(INK)),
+                                .text_color(tone(INK)),
                         )
                         .child(label(item.preview.clone()).whitespace_normal()),
                 );
@@ -160,7 +160,7 @@ impl Studio {
             p.child(
                 label(c.status.clone())
                     .whitespace_normal()
-                    .text_color(rgb(ACCENT)),
+                    .text_color(tone(ACCENT)),
             )
         })
     }

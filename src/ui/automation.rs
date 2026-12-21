@@ -8,7 +8,7 @@ use crate::{
 pub(super) fn help(s: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(13.))
-        .text_color(rgb(MUTED))
+        .text_color(tone(MUTED))
         .line_height(px(20.))
         .flex_shrink_0()
         .child(s.into())
@@ -29,7 +29,7 @@ impl Studio {
             .w(relative(0.405))
             .min_w(px(375.))
             .h_full()
-            .bg(rgb(WHITE));
+            .bg(tone(SURFACE));
         if let Some(job) = &p.job {
             return Some(
                 shell
@@ -55,7 +55,7 @@ impl Studio {
             .flex_shrink_0()
             .p_4()
             .border_t_1()
-            .border_color(rgb(BORDER))
+            .border_color(tone(BORDER))
             .gap_2();
         let title;
         match &p.page {
@@ -83,10 +83,10 @@ impl Studio {
                     .p_4()
                     .gap_1()
                     .rounded_lg()
-                    .bg(rgb(if active { 0xe5f8f0 } else { PALE }))
+                    .bg(tone(if active { 0xe5f8f0 } else { PALE }))
                     .child(
                         bold()
-                            .text_color(rgb(if active { 0x137454 } else { ACCENT }))
+                            .text_color(tone(if active { 0x137454 } else { ACCENT }))
                             .child(title_line),
                     )
                     .child(help(detail));
@@ -120,7 +120,7 @@ impl Studio {
                     .child(row().flex_shrink_0().gap_2()
                         .child(button("check-codex","등록 확인",false).flex_1().on_click(cx.listener(|s,_,_,cx|s.codex_setup(false,cx))))
                         .child(button("register-codex","Codex 자동 등록",true).flex_1().on_click(cx.listener(|s,_,_,cx|s.codex_setup(true,cx)))))
-                    .when(!self.setup_report.is_empty(),|d|d.child(help(self.setup_report.clone()).text_color(rgb(ACCENT))))
+                    .when(!self.setup_report.is_empty(),|d|d.child(help(self.setup_report.clone()).text_color(tone(ACCENT))))
                     .child(copy);
                 footer = footer.child(
                     button(
@@ -154,8 +154,8 @@ impl Studio {
                                 .justify_center()
                                 .h(px(34.))
                                 .cursor_pointer()
-                                .bg(rgb(if active { ACCENT } else { PALE }))
-                                .text_color(rgb(if active { WHITE } else { ACCENT }))
+                                .bg(tone(if active { FILL } else { PALE }))
+                                .text_color(tone(if active { WHITE } else { ACCENT }))
                                 .child(format!("{step}초"))
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     if let Some(Panel {
@@ -171,7 +171,7 @@ impl Studio {
                     ));
                 }
                 if count > 0 {
-                    body = body.child(help(self.team_summary(p, count)).text_color(rgb(ACCENT)));
+                    body = body.child(help(self.team_summary(p, count)).text_color(tone(ACCENT)));
                     let start = if d.rows.is_empty() {
                         "생성"
                     } else {
@@ -213,12 +213,12 @@ impl Studio {
                                 .gap_2()
                                 .rounded_md()
                                 .p_3()
-                                .bg(rgb(if on { PALE } else { SUBTLE }))
+                                .bg(tone(if on { PALE } else { SUBTLE }))
                                 .child(
                                     time(ms)
                                         .id(("jump", i))
                                         .cursor_pointer()
-                                        .text_color(rgb(ACCENT))
+                                        .text_color(tone(ACCENT))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             s.pause();
                                             s.seek(ms, cx);
@@ -234,12 +234,12 @@ impl Studio {
                                             div()
                                                 .min_w_0()
                                                 .flex_1()
-                                                .text_color(rgb(if on { INK } else { MUTED }))
+                                                .text_color(tone(if on { INK } else { MUTED }))
                                                 .child(c.text.clone()),
                                         )
                                         .child(
                                             bold()
-                                                .text_color(rgb(if on { ACCENT } else { MUTED }))
+                                                .text_color(tone(if on { ACCENT } else { MUTED }))
                                                 .child(if on { "✓" } else { "○" }),
                                         )
                                         .on_click(cx.listener(move |s, _, _, cx| {
@@ -303,7 +303,7 @@ impl Studio {
                             .rounded_lg()
                             .gap_2()
                             .p_3()
-                            .bg(rgb(if r.enabled { PALE } else { SUBTLE }))
+                            .bg(tone(if r.enabled { PALE } else { SUBTLE }))
                             .child(
                                 row()
                                     .gap_2()
@@ -325,7 +325,7 @@ impl Studio {
                                         div()
                                             .id(("ref-enable", i))
                                             .cursor_pointer()
-                                            .text_color(rgb(ACCENT))
+                                            .text_color(tone(ACCENT))
                                             .child(if r.enabled {
                                                 "✓ 적용 중"
                                             } else {
@@ -339,14 +339,14 @@ impl Studio {
                                         div()
                                             .id(("ref-delete", i))
                                             .cursor_pointer()
-                                            .text_color(rgb(MUTED))
+                                            .text_color(tone(MUTED))
                                             .child("삭제")
                                             .on_click(cx.listener(move |s, _, _, cx| {
                                                 s.edit_ref(i, true, cx)
                                             })),
                                     ),
                             )
-                            .child(help(r.style.clone()).text_color(rgb(INK)))
+                            .child(help(r.style.clone()).text_color(tone(INK)))
                     }));
                 if !p.ref_error {
                     footer = footer.child(
@@ -411,8 +411,8 @@ impl Studio {
                             .cursor_pointer()
                             .rounded_md()
                             .px_3()
-                            .bg(rgb(if active { ACCENT } else { PALE }))
-                            .text_color(rgb(if active { WHITE } else { ACCENT }))
+                            .bg(tone(if active { FILL } else { PALE }))
+                            .text_color(tone(if active { WHITE } else { ACCENT }))
                             .child(if active {
                                 format!("✓  {label}")
                             } else {
@@ -466,7 +466,7 @@ impl Studio {
                     } else {
                         "HTTPS 연결 대기"
                     };
-                    body=body.child(bold().text_color(rgb(ACCENT)).child(state))
+                    body=body.child(bold().text_color(tone(ACCENT)).child(state))
                         .child(help(format!("127.0.0.1:{}/mcp 앞에 HTTPS 프록시를 연결하세요. Grok Bot의 Remote HTTPS에서 Authorization 헤더에 아래 값을 붙여넣으세요.",gateway.port)))
                         .child(button("remote-key","Authorization 값 복사",false).flex_shrink_0().on_click(cx.listener(|s,_,_,cx|{
                             if let Some(g)=&s.gateway{cx.write_to_clipboard(ClipboardItem::new_string(g.header()));}
@@ -541,7 +541,7 @@ impl Studio {
                         .h(px(58.))
                         .px_5()
                         .border_b_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(tone(BORDER))
                         .child(bold().text_size(px(17.)).child(title))
                         .child(
                             button("exit-settings", "돌아가기", false)
@@ -550,7 +550,12 @@ impl Studio {
                 )
                 .child(body)
                 .when(!p.status.is_empty(), |d| {
-                    d.child(help(p.status.clone()).px_4().pb_2().text_color(rgb(ACCENT)))
+                    d.child(
+                        help(p.status.clone())
+                            .px_4()
+                            .pb_2()
+                            .text_color(tone(ACCENT)),
+                    )
                 })
                 .child(footer),
         )

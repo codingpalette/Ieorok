@@ -13,7 +13,7 @@ use crate::{
 pub(super) fn label(s: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(13.))
-        .text_color(rgb(MUTED))
+        .text_color(tone(MUTED))
         .child(s.into())
 }
 fn name(title: &str) -> String {
@@ -160,7 +160,7 @@ impl Studio {
                         .compact()
                         .icon(IconName::Folder)
                         .label(crate::writer::clip(folder, 10))
-                        .text_color(rgb(MUTED))
+                        .text_color(tone(MUTED))
                         .text_size(px(13.))
                         .tooltip("폴더 이동")
                         .dropdown_menu(move |mut menu, _, _| {
@@ -227,7 +227,7 @@ impl Studio {
                         .icon(IconName::Plus)
                         .label("하위 노트")
                         .text_size(px(13.))
-                        .text_color(rgb(ACCENT))
+                        .text_color(tone(ACCENT))
                         .tooltip(platform::shortcut(
                             "하위 노트 추가  ⇧ ⌘ N",
                             "하위 노트 추가  Ctrl+Shift+N",
@@ -246,7 +246,7 @@ impl Studio {
                             icon(IconName::Eye).size(px(18.))
                         },
                     )
-                    .when(preview, |d| d.text_color(rgb(ACCENT)).bg(rgb(PALE)))
+                    .when(preview, |d| d.text_color(tone(ACCENT)).bg(tone(PALE)))
                     .on_click(cx.listener(|s, _, _, cx| {
                         if let Some(e) = s.desk.as_mut().and_then(|d| d.editor.as_mut()) {
                             e.line = None;
@@ -294,12 +294,12 @@ impl Studio {
                         label(crate::writer::clip(title, 18))
                             .id(("ancestor", i))
                             .cursor_pointer()
-                            .hover(|r| r.text_color(rgb(ACCENT)).underline())
+                            .hover(|r| r.text_color(tone(ACCENT)).underline())
                             .on_click(cx.listener(move |s, _, w, cx| s.open_related(&id, w, cx))),
                     )
                     .child(
                         div()
-                            .text_color(rgb(MUTED))
+                            .text_color(tone(MUTED))
                             .child(icon(IconName::ChevronRight).size(px(13.))),
                     )
             }))
@@ -308,7 +308,7 @@ impl Studio {
                     &crate::notes::summary(&e.note.title, &e.note.body).0,
                     18,
                 ))
-                .text_color(rgb(INK))
+                .text_color(tone(INK))
                 .flex_shrink_0(),
             )
     }
@@ -316,7 +316,7 @@ impl Studio {
     fn subnotes(&self, d: &Desk, children: &[String], cx: &mut Context<Self>) -> Div {
         column()
             .border_t_1()
-            .border_color(rgb(BORDER))
+            .border_color(tone(BORDER))
             .pt_2()
             .gap_1()
             .flex_shrink_0()
@@ -326,10 +326,10 @@ impl Studio {
                     .child(
                         bold()
                             .text_size(px(13.))
-                            .text_color(rgb(DIM))
+                            .text_color(tone(DIM))
                             .child("하위 노트"),
                     )
-                    .child(label(children.len().to_string()).text_color(rgb(ACCENT))),
+                    .child(label(children.len().to_string()).text_color(tone(ACCENT))),
             )
             .child(
                 column()
@@ -347,8 +347,8 @@ impl Studio {
                             .h(px(32.))
                             .rounded(px(6.))
                             .flex_shrink_0()
-                            .hover(|r| r.bg(rgb(PALE)))
-                            .child(div().text_color(rgb(ACCENT)).child(glyph(NOTES)))
+                            .hover(|r| r.bg(tone(PALE)))
+                            .child(div().text_color(tone(ACCENT)).child(glyph(NOTES)))
                             .child(
                                 div()
                                     .min_w_0()
@@ -360,7 +360,7 @@ impl Studio {
                             .when(count > 0, |r| r.child(label(format!("하위 {count}"))))
                             .child(
                                 div()
-                                    .text_color(rgb(MUTED))
+                                    .text_color(tone(MUTED))
                                     .child(icon(IconName::ChevronRight).size(px(14.))),
                             )
                             .on_click(
@@ -404,7 +404,7 @@ impl Studio {
                             .gap_2()
                             .px_5()
                             .py_2()
-                            .bg(rgb(PALE))
+                            .bg(tone(PALE))
                             .child(bold().child(format!("영상 노트  ·  대사 {}개", e.cues.len())))
                             .child(
                                 label(if connected {
@@ -444,10 +444,10 @@ impl Studio {
                                     .id(("cue-link", i))
                                     .gap_3()
                                     .flex_shrink_0()
-                                    .child(time(ms).text_color(rgb(ACCENT)))
+                                    .child(time(ms).text_color(tone(ACCENT)))
                                     .child(div().truncate().min_w_0().child(c.text.clone()))
                                     .when(!e.note.trashed, |r| {
-                                        r.cursor_pointer().hover(|r| r.bg(rgb(PALE))).on_click(
+                                        r.cursor_pointer().hover(|r| r.bg(tone(PALE))).on_click(
                                             cx.listener(move |s, _, w, cx| {
                                                 s.open_video_note(ms, w, cx)
                                             }),
@@ -547,11 +547,11 @@ impl Studio {
                                 .px_2()
                                 .py_1()
                                 .rounded_md()
-                                .bg(rgb(PALE))
-                                .text_color(rgb(ACCENT))
+                                .bg(tone(PALE))
+                                .text_color(tone(ACCENT))
                                 .cursor_pointer()
                                 .flex_shrink_0()
-                                .hover(|d| d.bg(rgb(SELECTED)))
+                                .hover(|d| d.bg(tone(SELECTED)))
                                 .child(tag.clone())
                                 .on_click(cx.listener(move |s, _, w, cx| s.find_tag(&tag, w, cx)))
                         }))
@@ -560,7 +560,7 @@ impl Studio {
                             div()
                                 .id(("linked", i))
                                 .flex_shrink_0()
-                                .text_color(rgb(ACCENT))
+                                .text_color(tone(ACCENT))
                                 .cursor_pointer()
                                 .child(title.clone())
                                 .on_click(cx.listener(move |s, _, w, cx| s.select_note(&id, w, cx)))
@@ -577,7 +577,7 @@ impl Studio {
                         .justify_center()
                         .gap_3()
                         .child(
-                            div().text_color(rgb(0xb4bbce)).child(
+                            div().text_color(tone(0xb4bbce)).child(
                                 if d.scope == Scope::Trash {
                                     icon(IconName::Delete)
                                 } else if d.scope == Scope::Videos {
@@ -662,7 +662,7 @@ impl Studio {
                     .text_right()
                     .px_5()
                     .py_3()
-                    .when(self.dirty, |x| x.text_color(rgb(DANGER))),
+                    .when(self.dirty, |x| x.text_color(tone(DANGER))),
             ),
         )
     }

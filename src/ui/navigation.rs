@@ -18,7 +18,7 @@ impl Render for NoteDrag {
         row()
             .gap_2()
             .rounded(px(7.))
-            .bg(rgb(ACCENT))
+            .bg(tone(FILL))
             .text_color(rgb(WHITE))
             .text_size(px(13.))
             .px_3()
@@ -30,7 +30,7 @@ impl Render for NoteDrag {
 }
 
 fn drop_target(row: Stateful<Div>, dest: Destination, cx: &mut Context<Studio>) -> Stateful<Div> {
-    row.drag_over::<NoteDrag>(|style, _, _, _| style.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
+    row.drag_over::<NoteDrag>(|style, _, _, _| style.bg(tone(SELECTED)).text_color(tone(ACCENT)))
         .on_drop(cx.listener(move |s, n: &NoteDrag, w, cx| {
             if matches!(&dest, Destination::Under(id) if *id == n.id) {
                 return;
@@ -49,21 +49,24 @@ fn nav_row(id: impl Into<ElementId>, symbol: Icon, text: String, active: bool) -
         .rounded(px(7.))
         .cursor_pointer()
         .text_size(px(14.))
-        .text_color(rgb(DIM))
+        .text_color(tone(DIM))
         .when(active, |d| {
-            d.bg(rgb(SELECTED))
-                .text_color(rgb(ACCENT))
+            d.bg(tone(SELECTED))
+                .text_color(tone(ACCENT))
                 .font_weight(FontWeight::SEMIBOLD)
         })
         .when(!active, |d| {
-            d.hover(|d| d.bg(rgb(HOVER)).text_color(rgb(INK)))
+            d.hover(|d| d.bg(tone(HOVER)).text_color(tone(INK)))
         })
         .child(symbol)
         .child(div().min_w_0().flex_1().truncate().child(text))
 }
 
 fn caption(text: &'static str) -> Div {
-    bold().text_size(px(12.)).text_color(rgb(MUTED)).child(text)
+    bold()
+        .text_size(px(12.))
+        .text_color(tone(MUTED))
+        .child(text)
 }
 
 impl Studio {
@@ -140,7 +143,7 @@ impl Studio {
         if d.adding_folder {
             nav = nav.child(
                 row()
-                    .bg(rgb(WHITE))
+                    .bg(tone(SURFACE))
                     .rounded(px(6.))
                     .pl_2()
                     .flex_shrink_0()
@@ -152,7 +155,7 @@ impl Studio {
                     )
                     .child(
                         tool("save-folder", "폴더 만들기", icon(IconName::Check))
-                            .text_color(rgb(ACCENT))
+                            .text_color(tone(ACCENT))
                             .on_click(cx.listener(|s, _, w, cx| s.create_folder(w, cx))),
                     ),
             );
@@ -164,7 +167,7 @@ impl Studio {
                     "새 폴더 만들기".into(),
                     false,
                 )
-                .text_color(rgb(MUTED))
+                .text_color(tone(MUTED))
                 .text_size(px(13.))
                 .on_click(cx.listener(|s, _, w, cx| s.toggle_folder_input(w, cx))),
             );
@@ -202,7 +205,7 @@ impl Studio {
                     .child(
                         div()
                             .text_size(px(12.))
-                            .text_color(rgb(MUTED))
+                            .text_color(tone(MUTED))
                             .child(count.to_string()),
                     )
                     .on_click(cx.listener(move |s, _, w, cx| {
@@ -216,7 +219,7 @@ impl Studio {
             .h_full()
             .w(px(width))
             .flex_shrink_0()
-            .bg(rgb(RAIL))
+            .bg(tone(RAIL))
             .px(px(10.))
             .pb(px(12.))
             .child(
@@ -233,7 +236,7 @@ impl Studio {
                 div()
                     .h(px(1.))
                     .mx_2()
-                    .bg(rgb(BORDER))
+                    .bg(tone(BORDER))
                     .my_2()
                     .flex_shrink_0(),
             )
@@ -343,8 +346,8 @@ impl Studio {
                     .gap(px(6.))
                     .flex_shrink_0()
                     .cursor_pointer()
-                    .when(active, |c| c.bg(rgb(0xe9edfc)))
-                    .when(!active, |c| c.hover(|c| c.bg(rgb(SUBTLE))))
+                    .when(active, |c| c.bg(tone(0xe9edfc)))
+                    .when(!active, |c| c.hover(|c| c.bg(tone(SUBTLE))))
                     .child(
                         row()
                             .gap(px(6.))
@@ -356,8 +359,8 @@ impl Studio {
                                         .size(px(20.))
                                         .justify_center()
                                         .rounded(px(5.))
-                                        .text_color(rgb(DIM))
-                                        .hover(|v| v.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
+                                        .text_color(tone(DIM))
+                                        .hover(|v| v.bg(tone(SELECTED)).text_color(tone(ACCENT)))
                                         .child(icon(if folded {
                                             IconName::ChevronRight
                                         } else {
@@ -383,13 +386,13 @@ impl Studio {
                                         .w(px(2.))
                                         .h(px(13.))
                                         .rounded_full()
-                                        .bg(rgb(ACCENT_BORDER)),
+                                        .bg(tone(ACCENT_BORDER)),
                                 )
                             })
                             .when(n.kind == "video", |r| {
                                 r.child(
                                     div()
-                                        .text_color(rgb(if active { ACCENT } else { MUTED }))
+                                        .text_color(tone(if active { ACCENT } else { MUTED }))
                                         .child(glyph(FILM)),
                                 )
                             })
@@ -416,7 +419,7 @@ impl Studio {
                             .child(
                                 div()
                                     .text_size(px(12.))
-                                    .text_color(rgb(if active { ACCENT } else { MUTED }))
+                                    .text_color(tone(if active { ACCENT } else { MUTED }))
                                     .flex_shrink_0()
                                     .child(n.modified.clone()),
                             )
@@ -434,9 +437,9 @@ impl Studio {
             .h_full()
             .w(px(width))
             .flex_shrink_0()
-            .bg(rgb(PAPER))
+            .bg(tone(PAPER))
             .border_r_1()
-            .border_color(rgb(BORDER))
+            .border_color(tone(BORDER))
             .child(
                 row()
                     .pl_5()
@@ -455,7 +458,7 @@ impl Studio {
                     .child(div().flex_1())
                     .child(
                         tool("refresh", "새로고침", glyph(REFRESH).size(px(15.)))
-                            .text_color(rgb(MUTED))
+                            .text_color(tone(MUTED))
                             .on_click(cx.listener(|s, _, w, cx| {
                                 if let Some(d) = &s.desk {
                                     s.filter(d.scope, w, cx)
@@ -468,7 +471,7 @@ impl Studio {
                             platform::shortcut("새 노트  ⌘ N", "새 노트  Ctrl+N"),
                             glyph(COMPOSE).size(px(20.)),
                         )
-                        .text_color(rgb(ACCENT))
+                        .text_color(tone(ACCENT))
                         .on_click(cx.listener(|s, _, w, cx| s.new_note(w, cx))),
                     ),
             )
@@ -476,13 +479,13 @@ impl Studio {
                 row()
                     .mx(px(14.))
                     .mb(px(14.))
-                    .bg(rgb(0xedeff5))
+                    .bg(tone(0xedeff5))
                     .rounded(px(7.))
                     .h(px(33.))
                     .flex_shrink_0()
                     .pl(px(9.))
                     .gap_1()
-                    .child(div().text_color(rgb(MUTED)).child(icon(IconName::Search)))
+                    .child(div().text_color(tone(MUTED)).child(icon(IconName::Search)))
                     .child(
                         div().flex_1().min_w_0().child(
                             Input::new(&d.search)

@@ -15,7 +15,7 @@ pub(super) fn card() -> Div {
         .w_full()
         .flex_shrink_0()
         .rounded(px(12.))
-        .bg(rgb(PAPER))
+        .bg(tone(PAPER))
         .px_4()
 }
 pub(super) fn entry(title: impl Into<SharedString>, hint: impl Into<SharedString>) -> Div {
@@ -29,7 +29,7 @@ pub(super) fn entry(title: impl Into<SharedString>, hint: impl Into<SharedString
     )
 }
 pub(super) fn divider() -> Div {
-    div().h(px(1.)).flex_shrink_0().bg(rgb(BORDER))
+    div().h(px(1.)).flex_shrink_0().bg(tone(BORDER))
 }
 pub(super) fn switch(id: &'static str, on: bool) -> Stateful<Div> {
     row()
@@ -40,14 +40,15 @@ pub(super) fn switch(id: &'static str, on: bool) -> Stateful<Div> {
         .rounded_full()
         .p(px(3.))
         .flex_shrink_0()
-        .bg(rgb(if on { ACCENT } else { 0xa2a8b7 }))
+        .bg(tone(if on { FILL } else { 0xa2a8b7 }))
         .when(on, |d| d.justify_end())
-        .child(div().size(px(16.)).rounded_full().bg(rgb(0xffffff)))
+        .child(div().size(px(16.)).rounded_full().bg(tone(0xffffff)))
 }
 impl Tab {
     fn pages() -> Vec<(Tab, &'static str, Icon)> {
         vec![
             (Self::General, "일반", icon(IconName::Settings2)),
+            (Self::Appearance, "외형", icon(IconName::Palette)),
             (Self::Sync, "보관함 및 동기화", icon(IconName::Folder)),
             (Self::Backup, "백업", icon(IconName::ArrowDown)),
             (Self::Mcp, "MCP 연결", glyphs::glyph(glyphs::PLUG)),
@@ -81,8 +82,7 @@ impl Studio {
         );
         cx.notify()
     }
-    #[cfg(windows)]
-    fn change_preferences(
+    pub(super) fn change_preferences(
         &mut self,
         change: impl FnOnce(&mut crate::settings::Preferences),
         cx: &mut Context<Self>,
@@ -111,7 +111,7 @@ impl Studio {
             .w(px(206.))
             .h_full()
             .flex_shrink_0()
-            .bg(rgb(RAIL))
+            .bg(tone(RAIL))
             .rounded_l(px(16.))
             .p_3()
             .gap_1()
@@ -140,12 +140,12 @@ impl Studio {
                     .h(px(36.))
                     .rounded(px(7.))
                     .when(page == tab, |d| {
-                        d.bg(rgb(SELECTED))
-                            .text_color(rgb(ACCENT))
+                        d.bg(tone(SELECTED))
+                            .text_color(tone(ACCENT))
                             .font_weight(FontWeight::SEMIBOLD)
                     })
                     .when(page != tab, |d| {
-                        d.text_color(rgb(DIM)).hover(|r| r.bg(rgb(HOVER)))
+                        d.text_color(tone(DIM)).hover(|r| r.bg(tone(HOVER)))
                     })
                     .child(image)
                     .child(title)
@@ -157,6 +157,7 @@ impl Studio {
             .child(label(concat!("이어록  v", env!("CARGO_PKG_VERSION"))).p_2());
         let content = match tab {
             Tab::General => self.general_page(cx),
+            Tab::Appearance => self.appearance_page(cx),
             Tab::Sync => self.cloud_content(cx),
             Tab::Backup => self.backup_page(cx),
             Tab::Mcp => self.mcp_page(cx),
@@ -188,7 +189,7 @@ impl Studio {
                     .px_6()
                     .pb_6()
                     .when(!self.pref_error.is_empty(), |d| {
-                        d.child(label(self.pref_error.clone()).text_color(rgb(DANGER)))
+                        d.child(label(self.pref_error.clone()).text_color(tone(DANGER)))
                     })
                     .child(content),
             );
@@ -202,7 +203,7 @@ impl Studio {
                 row()
                     .w((bounds.width - px(48.)).min(px(900.)))
                     .h((bounds.height - px(52.)).min(px(650.)))
-                    .bg(rgb(WHITE))
+                    .bg(tone(SURFACE))
                     .rounded(px(16.))
                     .shadow_lg()
                     .overflow_hidden()
@@ -314,6 +315,6 @@ impl Studio {
             .child(divider()).child(entry("Codex","이 기기의 Codex에 이어록을 연결합니다.")
                 .child(button("register-notes","자동 등록",false).on_click(cx.listener(|s,_,_,cx|s.codex_setup(true,cx))))
                 .child(button("check-notes","등록 확인",false).on_click(cx.listener(|s,_,_,cx|s.codex_setup(false,cx))))))
-            .child(label(self.setup_report.clone()).whitespace_normal()).child(label(d.error.clone()).text_color(rgb(DANGER)))
+            .child(label(self.setup_report.clone()).whitespace_normal()).child(label(d.error.clone()).text_color(tone(DANGER)))
     }
 }

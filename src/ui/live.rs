@@ -45,11 +45,11 @@ impl Studio {
                         .size(px(17.))
                         .rounded(px(5.))
                         .border_1()
-                        .border_color(rgb(ACCENT))
+                        .border_color(tone(ACCENT))
                         .when(!readonly, |v| v.cursor_pointer())
-                        .hover(|x| x.bg(rgb(SELECTED)))
+                        .hover(|x| x.bg(tone(SELECTED)))
                         .when(done, |x| {
-                            x.bg(rgb(ACCENT))
+                            x.bg(tone(FILL))
                                 .text_color(rgb(WHITE))
                                 .child(icon(IconName::Check).size(px(14.)))
                         })
@@ -77,7 +77,7 @@ impl Studio {
                     .flex_1()
                     .min_w_0()
                     .whitespace_normal()
-                    .when(checked, |d| d.line_through().text_color(rgb(MUTED)));
+                    .when(checked, |d| d.line_through().text_color(tone(MUTED)));
                 if let Some(name) = crate::attachments::reference(content) {
                     if let Some(photo) = e.images.get(name) {
                         body = body.py_2().child(
@@ -88,7 +88,7 @@ impl Studio {
                         );
                     } else {
                         body = body
-                            .text_color(rgb(MUTED))
+                            .text_color(tone(MUTED))
                             .child("첨부 이미지를 찾을 수 없어요.")
                     }
                 } else if let Some((lang, code)) = crate::attachments::code(content) {
@@ -97,12 +97,12 @@ impl Studio {
                         .my_1()
                         .rounded_lg()
                         .p_3()
-                        .bg(rgb(SUBTLE))
+                        .bg(tone(SUBTLE))
                         .child(
                             row()
                                 .justify_between()
                                 .text_size(px(13.))
-                                .text_color(rgb(MUTED))
+                                .text_color(tone(MUTED))
                                 .child(if lang.is_empty() {
                                     "코드".to_owned()
                                 } else {
@@ -112,7 +112,7 @@ impl Studio {
                                     div()
                                         .id(("copy-code", ix))
                                         .cursor_pointer()
-                                        .text_color(rgb(ACCENT))
+                                        .text_color(tone(ACCENT))
                                         .child("복사")
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             cx.stop_propagation();
@@ -140,15 +140,15 @@ impl Studio {
                     let mut grid = column()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(tone(BORDER))
                         .my_2();
                     for (i, line) in content.lines().enumerate().filter(|(i, _)| *i != 1) {
                         let mut cells = row()
                             .w_full()
                             .when(i == 0, |v| {
-                                v.bg(rgb(SUBTLE)).font_weight(FontWeight::SEMIBOLD)
+                                v.bg(tone(SUBTLE)).font_weight(FontWeight::SEMIBOLD)
                             })
-                            .when(i > 0, |v| v.border_t_1().border_color(rgb(BORDER)));
+                            .when(i > 0, |v| v.border_t_1().border_color(tone(BORDER)));
                         for (j, cell) in line.trim().trim_matches('|').split('|').enumerate() {
                             cells = cells.child(
                                 div()
@@ -156,7 +156,7 @@ impl Studio {
                                     .min_w_0()
                                     .px_2()
                                     .py_1()
-                                    .when(j > 0, |v| v.border_l_1().border_color(rgb(BORDER)))
+                                    .when(j > 0, |v| v.border_l_1().border_color(tone(BORDER)))
                                     .child(cell.trim().to_owned()),
                             );
                         }
@@ -164,9 +164,9 @@ impl Studio {
                     }
                     body = body.child(grid);
                 } else if content.is_empty() && src.is_empty() {
-                    body = body.text_color(rgb(MUTED)).child("여기에 글을 써 보세요…");
+                    body = body.text_color(tone(MUTED)).child("여기에 글을 써 보세요…");
                 } else if content.trim() == "---" {
-                    body = body.h(px(1.)).bg(rgb(BORDER));
+                    body = body.h(px(1.)).bg(tone(BORDER));
                 } else if let Some(label) = content
                     .strip_prefix("- ")
                     .or_else(|| content.strip_prefix("* "))
@@ -201,9 +201,9 @@ impl Studio {
                     .max_h(px(200.))
                     .p_1()
                     .rounded_lg()
-                    .bg(rgb(WHITE))
+                    .bg(tone(SURFACE))
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(tone(BORDER))
                     .text_size(px(14.));
                 for (i, (name, _)) in line.menu.choices.iter().enumerate() {
                     menu = menu.child(
@@ -216,9 +216,9 @@ impl Studio {
                             .rounded_md()
                             .cursor_pointer()
                             .when(i == line.menu.index, |v| {
-                                v.bg(rgb(PALE)).text_color(rgb(ACCENT))
+                                v.bg(tone(PALE)).text_color(tone(ACCENT))
                             })
-                            .hover(|v| v.bg(rgb(HOVER)))
+                            .hover(|v| v.bg(tone(HOVER)))
                             .child(div().flex_1().truncate().child(name.clone()))
                             .when(i == line.menu.index, |v| v.child("↵"))
                             .on_click(cx.listener(move |s, _, w, cx| s.use_command(i, w, cx))),

@@ -53,7 +53,7 @@ impl Studio {
                     .overflow_y_scroll()
                     .child(if let Some(cut) = &a.cut {
                         div()
-                            .bg(rgb(PALE))
+                            .bg(tone(PALE))
                             .rounded_md()
                             .p_4()
                             .child(cut.original.clone())
@@ -178,8 +178,8 @@ impl Studio {
                                         .px_2()
                                         .cursor_pointer()
                                         .text_size(px(13.))
-                                        .text_color(rgb(if selected { WHITE } else { DIM }))
-                                        .bg(rgb(if selected { ACCENT } else { HOVER }))
+                                        .text_color(tone(if selected { WHITE } else { DIM }))
+                                        .bg(tone(if selected { FILL } else { HOVER }))
                                         .child(text)
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             if let Some(a) = s.session() {
@@ -265,7 +265,7 @@ impl Studio {
                                         .px_2()
                                         .rounded_md()
                                         .truncate()
-                                        .bg(rgb(if selected { PALE } else { SUBTLE }))
+                                        .bg(tone(if selected { PALE } else { SUBTLE }))
                                         .child(format!(
                                             "{}  {}",
                                             if selected { "✓" } else { "＋" },
@@ -318,8 +318,8 @@ impl Studio {
                                 .flex_1()
                                 .cursor_pointer()
                                 .text_center()
-                                .text_color(rgb(ACCENT))
-                                .bg(rgb(PALE))
+                                .text_color(tone(ACCENT))
+                                .bg(tone(PALE))
                                 .py_1()
                                 .rounded_md()
                                 .child(name)
@@ -338,11 +338,11 @@ impl Studio {
         }
         let mut panel = column()
             .w(px(334.))
-            .bg(rgb(PAPER))
+            .bg(tone(PAPER))
             .flex_shrink_0()
             .h_full()
             .border_l_1()
-            .border_color(rgb(BORDER))
+            .border_color(tone(BORDER))
             .child(
                 row()
                     .p_4()
@@ -352,7 +352,7 @@ impl Studio {
                             .gap_2()
                             .child(
                                 div()
-                                    .text_color(rgb(ACCENT))
+                                    .text_color(tone(ACCENT))
                                     .child(glyphs::glyph(glyphs::WAND)),
                             )
                             .child(bold().text_size(px(17.)).child("노트 AI")),
@@ -368,7 +368,7 @@ impl Studio {
                     label(a.status.clone())
                         .px_4()
                         .py_2()
-                        .text_color(rgb(ACCENT)),
+                        .text_color(tone(ACCENT)),
                 )
             });
         if a.job.is_none() && !a.config && a.answer.is_empty() {

@@ -132,6 +132,9 @@ impl Studio {
             hooks: Default::default(),
             engines: Default::default(),
         };
+        studio.apply_appearance(window, cx);
+        cx.observe_window_appearance(window, |s, w, cx| s.apply_appearance(w, cx))
+            .detach();
         if library::open(&folder()).is_err() {
             studio.message = "SQLite 보관함을 열 수 없어요. 기존 파일을 보존했어요.".into();
             return studio;
@@ -721,8 +724,6 @@ fn main() {
         .with_assets(ui::glyphs::Assets)
         .run(|cx| {
             gpui_component::init(cx);
-            Theme::change(ThemeMode::Light, None, cx);
-            ui::apply_theme(cx);
             menu::install(cx);
             cx.on_window_closed(|cx| cx.quit()).detach();
             let bounds = Bounds::centered(None, size(px(1180.), px(730.)), cx);

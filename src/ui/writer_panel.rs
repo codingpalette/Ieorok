@@ -5,7 +5,7 @@ use crate::bots::{Change, DEFAULT_BOT};
 fn hint(label: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(13.))
-        .text_color(rgb(MUTED))
+        .text_color(tone(MUTED))
         .line_height(px(20.))
         .child(label.into())
 }
@@ -25,7 +25,7 @@ impl Studio {
             .h(px(54.))
             .flex_shrink_0()
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(tone(BORDER))
             .px_5()
             .gap_2()
             .child(bold().text_size(px(17.)).child(if p.mcp_reply {
@@ -35,8 +35,8 @@ impl Studio {
             }))
             .child(
                 time(p.ms)
-                    .text_color(rgb(ACCENT))
-                    .bg(rgb(PALE))
+                    .text_color(tone(ACCENT))
+                    .bg(tone(PALE))
                     .px_2()
                     .py_1()
                     .rounded_md(),
@@ -70,7 +70,7 @@ impl Studio {
             .flex_shrink_0()
             .w_full()
             .h(px(100.))
-            .bg(rgb(PLAYER))
+            .bg(tone(PLAYER))
             .rounded_lg()
             .overflow_hidden()
             .justify_center();
@@ -95,11 +95,11 @@ impl Studio {
                         .gap_3()
                         .rounded_lg()
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(tone(BORDER))
                         .p_3()
                         .cursor_pointer()
-                        .hover(|d| d.bg(rgb(PALE)).border_color(rgb(ACCENT)))
-                        .child(bold().text_color(rgb(ACCENT)).child((i + 1).to_string()))
+                        .hover(|d| d.bg(tone(PALE)).border_color(tone(ACCENT)))
+                        .child(bold().text_color(tone(ACCENT)).child((i + 1).to_string()))
                         .child(
                             div()
                                 .flex_1()
@@ -107,7 +107,7 @@ impl Studio {
                                 .line_height(px(22.))
                                 .child(text.clone()),
                         )
-                        .child(div().text_color(rgb(ACCENT)).child("＋"))
+                        .child(div().text_color(tone(ACCENT)).child("＋"))
                         .on_click(cx.listener(move |s, _, w, cx| s.use_response(i, w, cx)))
                 }))
                 .child(
@@ -137,7 +137,7 @@ impl Studio {
                         },
                         false,
                     )
-                    .bg(rgb(WHITE))
+                    .bg(tone(SURFACE))
                     .on_click(cx.listener(|s, _, w, cx| {
                         if let Some(p) = &mut s.assistant {
                             p.preview = !p.preview;
@@ -149,7 +149,7 @@ impl Studio {
                 )
                 .child(
                     button("copy-prompt", "요청문 복사", false)
-                        .bg(rgb(WHITE))
+                        .bg(tone(SURFACE))
                         .on_click(cx.listener(|s, _, _, cx| {
                             if let Some(p) = &mut s.assistant {
                                 cx.write_to_clipboard(ClipboardItem::new_string(
@@ -163,7 +163,7 @@ impl Studio {
                 .when(p.image.is_some(), |d| {
                     d.child(
                         button("copy-scene", "장면 복사", false)
-                            .bg(rgb(WHITE))
+                            .bg(tone(SURFACE))
                             .on_click(cx.listener(|s, _, _, cx| s.copy_scene(false, cx))),
                     )
                 });
@@ -190,7 +190,7 @@ impl Studio {
                             .line_height(px(23.))
                             .p_3()
                             .rounded_lg()
-                            .bg(rgb(SUBTLE))
+                            .bg(tone(SUBTLE))
                             .flex_shrink_0()
                             .child(prompt),
                     );
@@ -198,7 +198,7 @@ impl Studio {
                 let refresh = div()
                     .id("refresh-scene")
                     .cursor_pointer()
-                    .text_color(rgb(ACCENT))
+                    .text_color(tone(ACCENT))
                     .text_size(px(13.))
                     .child(format!("{} 다시 캡처", stamp(self.position)))
                     .on_click(cx.listener(|s, _, w, cx| s.start_assistant(w, cx)));
@@ -241,7 +241,7 @@ impl Studio {
                     .child(
                         row().justify_between().child(section("요청 사항")).child(
                             hint(format!("{count} / 360"))
-                                .when(count > 360, |d| d.text_color(rgb(DANGER))),
+                                .when(count > 360, |d| d.text_color(tone(DANGER))),
                         ),
                     )
                     .child(Input::new(&p.notes).h(px(65.)).w_full());
@@ -286,14 +286,14 @@ impl Studio {
         let footer = column()
             .flex_shrink_0()
             .border_t_1()
-            .border_color(rgb(BORDER))
+            .border_color(tone(BORDER))
             .gap_2()
             .p_4()
             .when(p.responses.is_empty() && !p.mcp_reply, |d| {
-                d.child(hint(self.team_summary(p, 1)).text_color(rgb(ACCENT)))
+                d.child(hint(self.team_summary(p, 1)).text_color(tone(ACCENT)))
             })
             .when(!p.status.is_empty(), |d| {
-                d.child(hint(p.status.clone()).text_color(rgb(ACCENT)))
+                d.child(hint(p.status.clone()).text_color(tone(ACCENT)))
             })
             .child(
                 row()
@@ -333,7 +333,7 @@ impl Studio {
             .w(relative(0.405))
             .min_w(px(375.))
             .h_full()
-            .bg(rgb(WHITE))
+            .bg(tone(SURFACE))
             .child(header)
             .child(view)
             .child(footer)
@@ -355,7 +355,7 @@ impl Studio {
             .flex_shrink_0()
             .p_4()
             .border_t_1()
-            .border_color(rgb(BORDER));
+            .border_color(tone(BORDER));
         let title;
         match &p.picker {
             Picker::Closed => unreachable!(),
@@ -380,8 +380,8 @@ impl Studio {
                                 .gap_2()
                                 .rounded_lg()
                                 .cursor_pointer()
-                                .hover(|d| d.bg(rgb(PALE)))
-                                .when(active, |d| d.bg(rgb(PALE)).text_color(rgb(ACCENT)))
+                                .hover(|d| d.bg(tone(PALE)))
+                                .when(active, |d| d.bg(tone(PALE)).text_color(tone(ACCENT)))
                                 .child(bold().flex_1().min_w_0().truncate().child(name.to_owned()))
                                 .when(active, |d| d.child("✓"))
                                 .on_click(cx.listener(move |s, _, w, cx| {
@@ -398,9 +398,9 @@ impl Studio {
                                             .p_2()
                                             .cursor_pointer()
                                             .text_size(px(13.))
-                                            .text_color(rgb(ACCENT))
+                                            .text_color(tone(ACCENT))
                                             .rounded_md()
-                                            .hover(|d| d.bg(rgb(PALE)))
+                                            .hover(|d| d.bg(tone(PALE)))
                                             .child("수정")
                                             .on_click(cx.listener(move |s, _, w, cx| {
                                                 s.edit_bot(index, w, cx)
@@ -443,19 +443,19 @@ impl Studio {
                     ));
                 if let Some(i) = *index {
                     if *confirming {
-                        return column().w(relative(0.405)).h_full().min_w(px(375.)).bg(rgb(WHITE)).justify_center().p_5().gap_4()
+                        return column().w(relative(0.405)).h_full().min_w(px(375.)).bg(tone(SURFACE)).justify_center().p_5().gap_4()
                             .child(bold().child("이 Bot을 목록에서 삭제할까요?"))
                             .child(hint("이어록에 저장한 연결 정보와 추가 지시가 삭제돼요. 그록봇 계정의 Bot은 유지돼요."))
                             .child(row().gap_2().justify_end()
                                 .child(button("stop-removal","취소",false).on_click(cx.listener(|s,_,_,cx|s.confirm_bot_removal(false,cx))))
-                                .child(button("remove-now","목록에서 삭제",false).text_color(rgb(DANGER))
+                                .child(button("remove-now","목록에서 삭제",false).text_color(tone(DANGER))
                                     .on_click(cx.listener(move|s,_,w,cx|s.change_bot(Change::Remove(i),w,cx)))))
                             .child(hint(p.status.clone()));
                     }
                     footer = footer
                         .child(
                             button("remove-bot", "삭제", false)
-                                .text_color(rgb(DANGER))
+                                .text_color(tone(DANGER))
                                 .on_click(
                                     cx.listener(|s, _, _, cx| s.confirm_bot_removal(true, cx)),
                                 ),
@@ -477,19 +477,24 @@ impl Studio {
             .w(relative(0.405))
             .min_w(px(375.))
             .h_full()
-            .bg(rgb(WHITE))
+            .bg(tone(SURFACE))
             .child(
                 row()
                     .h(px(54.))
                     .px_5()
                     .flex_shrink_0()
                     .border_b_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(tone(BORDER))
                     .child(bold().text_size(px(17.)).child(title)),
             )
             .child(body)
             .when(!p.status.is_empty(), |d| {
-                d.child(hint(p.status.clone()).px_5().pb_3().text_color(rgb(DANGER)))
+                d.child(
+                    hint(p.status.clone())
+                        .px_5()
+                        .pb_3()
+                        .text_color(tone(DANGER)),
+                )
             })
             .child(footer)
     }
