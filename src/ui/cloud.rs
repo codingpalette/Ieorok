@@ -17,11 +17,71 @@ impl Studio {
                     .child(bold().child("보관함 및 동기화"))
                     .child(button("close-cloud", "닫기", false).on_click(cx.listener(
                         |s, _, _, cx| {
+                            s.cloud.history = None;
                             s.cloud.panel = false;
                             cx.notify()
                         },
                     ))),
             );
+        if let Some(items) = &c.history {
+            let mut list = column()
+                .id("cloud-versions")
+                .overflow_y_scroll()
+                .max_h(px(225.))
+                .gap_2();
+            for (i, item) in items.iter().enumerate() {
+                let state = if item.conflict {
+                    "충돌"
+                } else if item.current {
+                    "현재"
+                } else {
+                    "이전"
+                };
+                let mut line = row().flex_shrink_0().justify_between().gap_2().child(
+                    column()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            label(format!("{} · {}", state, item.title))
+                                .whitespace_normal()
+                                .text_color(rgb(INK)),
+                        )
+                        .child(label(item.preview.clone()).whitespace_normal()),
+                );
+                if !item.current && !c.busy {
+                    line = line.child(
+                        button(
+                            "version-choice",
+                            if item.conflict { "선택" } else { "복구" },
+                            item.conflict,
+                        )
+                        .id(("choice", i))
+                        .on_click(cx.listener(move |s, _, w, cx| s.restore_version(i, w, cx))),
+                    )
+                }
+                list = list.child(line);
+            }
+            return panel
+                .child(
+                    row()
+                        .gap_2()
+                        .child(button("back-sync", "돌아가기", false).on_click(cx.listener(
+                            |s, _, _, cx| {
+                                s.cloud.history = None;
+                                cx.notify()
+                            },
+                        )))
+                        .child(
+                            label(if items.is_empty() {
+                                "동기화한 기록이 없어요."
+                            } else {
+                                "전체 충돌과 선택한 노트의 기록 · 보는 동안 자동 동기화 일시 정지"
+                            })
+                            .whitespace_normal(),
+                        ),
+                )
+                .child(list);
+        }
         if let Some(v) = &c.vault {
             panel = panel
                 .child(label(v.path.display().to_string()).whitespace_normal())
@@ -48,6 +108,7 @@ impl Studio {
                                     .on_click(cx.listener(|s, _, w, cx| s.sync_cloud(w, cx))),
                             )
                         })
+                        .when(!c.busy && v.auto,|r|r.child(button("sync-history","충돌 및 이전 버전",false).on_click(cx.listener(|s,_,w,cx|s.show_history(w,cx)))))
                         .when(c.busy, |r| r.child(label("동기화 중…")))
                         .flex_wrap()
                         .gap_2()

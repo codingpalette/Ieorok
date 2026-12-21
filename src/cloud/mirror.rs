@@ -385,13 +385,20 @@ pub fn run(root: &Path, v: &Vault, protect: Option<&str>) -> Result<Report> {
     }
     let mut incoming = vec![];
     for (id, keys) in heads(&changes) {
+        if !v.video && changes[&keys[0]].doc.kind == "video" {
+            continue;
+        }
         if keys.len() != 1 {
             report.conflicts += 1;
             continue;
         }
         let key = &keys[0];
         let d = &changes[key].doc;
-        if (!v.video && d.kind == "video") || local.get(&id).is_some_and(|(old, _)| old == d) {
+        if local.get(&id).is_some_and(|(old, _)| old == d) {
+            // A merge may select the local contents. Advance the ancestor even then.
+            if base(&db.0, v, &id)?.as_ref() != Some(key) {
+                remember(&db.0, v, &id, key)?;
+            }
             continue;
         }
         if protect == Some(id.as_str()) {
@@ -444,6 +451,70 @@ pub fn run(root: &Path, v: &Vault, protect: Option<&str>) -> Result<Report> {
 mod tests {
     use super::*;
     use crate::notes::Scope;
+    #[test]
+    fn conflict_choice_and_undo_replicate_without_losing_history() {
+        let (_tmp, a, b, v) = pair();
+        let l = Store::open(&a).unwrap();
+        let r = Store::open(&b).unwrap();
+        let mut n = l.create("제목", "원문", None).unwrap();
+        run(&a, &v, None).unwrap();
+        run(&b, &v, None).unwrap();
+        let mut other = r.get(&n.id).unwrap();
+        other.body = "B 수정".into();
+        r.update(&mut other).unwrap();
+        n.body = "A 수정".into();
+        l.update(&mut n).unwrap();
+        run(&a, &v, None).unwrap();
+        run(&b, &v, None).unwrap();
+        let versions = history(&v, None).unwrap();
+        assert_eq!(versions.len(), 2);
+        let chosen = versions
+            .iter()
+            .find(|v| v.preview.contains("B 수정"))
+            .unwrap();
+        restore(&a, &v, chosen).unwrap();
+        assert_eq!(l.get(&n.id).unwrap().body, "B 수정");
+        assert!(restore(&b, &v, chosen).is_err());
+        assert_eq!(run(&b, &v, None).unwrap().conflicts, 0);
+        other.body = "B 추가".into();
+        r.update(&mut other).unwrap();
+        assert_eq!(run(&b, &v, None).unwrap().conflicts, 0);
+        run(&a, &v, None).unwrap();
+        let versions = history(&v, Some(&n.id)).unwrap();
+        assert_eq!(versions.len(), 5);
+        restore(
+            &a,
+            &v,
+            versions
+                .iter()
+                .find(|v| v.preview.contains("원문"))
+                .unwrap(),
+        )
+        .unwrap();
+        run(&b, &v, None).unwrap();
+        assert_eq!(r.get(&n.id).unwrap().body, "원문");
+        assert_eq!(history(&v, Some(&n.id)).unwrap().len(), 6);
+    }
+    #[test]
+    fn reject_restore_over_unpublished_changes() {
+        let (_tmp, a, _, v) = pair();
+        let l = Store::open(&a).unwrap();
+        let mut n = l.create("메모", "처음", None).unwrap();
+        run(&a, &v, None).unwrap();
+        n.body = "둘".into();
+        l.update(&mut n).unwrap();
+        run(&a, &v, None).unwrap();
+        let versions = history(&v, Some(&n.id)).unwrap();
+        let old = versions
+            .iter()
+            .find(|v| v.preview.contains("처음"))
+            .unwrap();
+        n.body = "셋".into();
+        l.update(&mut n).unwrap();
+        assert!(restore(&a, &v, old).is_err());
+        assert_eq!(l.get(&n.id).unwrap().body, "셋");
+        assert_eq!(log(&v).unwrap().len(), 2);
+    }
     fn pair() -> (tempfile::TempDir, PathBuf, PathBuf, Vault) {
         let t = tempfile::tempdir().unwrap();
         let a = t.path().join("a");
@@ -649,4 +720,137 @@ mod pending {
         run(&b, &v, None).unwrap();
         assert_eq!(right.get(&n.id).unwrap().body, "보류");
     }
+}
+
+#[derive(Clone)]
+pub struct Version {
+    key: String,
+    heads: Vec<String>,
+    pub id: String,
+    pub preview: String,
+    pub title: String,
+    pub conflict: bool,
+    pub current: bool,
+    pub time: i64,
+}
+
+pub fn history(v: &Vault, selected: Option<&str>) -> Result<Vec<Version>> {
+    v.verify()?;
+    let changes = log(v)?;
+    let tips = heads(&changes);
+    let mut out = vec![];
+    for (key, c) in &changes {
+        let d = &c.doc;
+        if d.kind == "video" && !v.video {
+            continue;
+        }
+        let keys = &tips[&d.id];
+        let is_tip = keys.contains(key);
+        let conflict = is_tip && keys.len() > 1;
+        if !conflict && selected != Some(d.id.as_str()) {
+            continue;
+        }
+        let title = if d.title.is_empty() {
+            "제목 없음"
+        } else {
+            d.title.as_str()
+        };
+        let date = chrono::DateTime::from_timestamp_millis(c.time)
+            .map(|t| {
+                t.with_timezone(&chrono::Local)
+                    .format("%Y-%m-%d %H:%M:%S")
+                    .to_string()
+            })
+            .unwrap_or_default();
+        out.push(Version {
+            key: key.clone(),
+            heads: keys.clone(),
+            id: d.id.clone(),
+            conflict,
+            current: is_tip && !conflict,
+            time: c.time,
+            title: format!(
+                "{}{}  ·  {}  ·  {}",
+                if d.trashed { "휴지통 · " } else { "" },
+                title,
+                date,
+                &key[..6]
+            ),
+            preview: String::new(),
+        });
+    }
+    out.sort_by_key(|x| std::cmp::Reverse((x.conflict, x.time)));
+    // Read previews only for the newest versions and unresolved branches.
+    for (i, ver) in out.iter_mut().enumerate() {
+        if i >= 50 && !ver.conflict {
+            break;
+        }
+        let d = &changes[&ver.key].doc;
+        let preview = match fetch(v, d)? {
+            None => "파일 다운로드 대기 중".into(),
+            Some(payload) => {
+                let mut text = payload.body;
+                if let Some(cues) = payload
+                    .parts
+                    .get("json")
+                    .and_then(|b| serde_json::from_slice::<Vec<crate::script::Cue>>(b).ok())
+                {
+                    text = format!(
+                        "대사 {}개 · {} {}",
+                        cues.len(),
+                        cues.first().map(|c| c.text.as_str()).unwrap_or_default(),
+                        text
+                    )
+                }
+                text.chars()
+                    .take(160)
+                    .collect::<String>()
+                    .replace(['\n', '\r'], " ")
+            }
+        };
+        ver.preview = preview;
+    }
+    Ok(out)
+}
+
+// A choice is a new revision descending from every branch. No prior revision is removed.
+pub fn restore(root: &Path, v: &Vault, version: &Version) -> Result<()> {
+    v.verify()?;
+    let changes = log(v)?;
+    let stale = "내용이 바뀌었어요. 동기화 후 기록을 다시 열어 주세요.";
+    if heads(&changes).get(&version.id) != Some(&version.heads) {
+        return Err(stale.into());
+    }
+    let d = &changes.get(&version.key).ok_or(stale)?.doc;
+    if d.id != version.id || (d.kind == "video" && !v.video) {
+        return Err(stale.into());
+    }
+    let payload = fetch(v, d)?.ok_or("파일을 모두 다운로드한 후 다시 시도하세요.")?;
+    let mut db = Store::open(root)?;
+    let tx =
+        db.0.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(err)?;
+    let local = locals(&tx, v.video)?;
+    if let Some((old, _)) = local.get(&d.id) {
+        let key = base(&tx, v, &d.id)?.ok_or(stale)?;
+        if changes.get(&key).is_none_or(|c| c.doc != *old) {
+            return Err(stale.into());
+        }
+    }
+    if d.parent.as_ref().is_some_and(|id| !local.contains_key(id)) {
+        return Err("상위 노트를 먼저 동기화하세요.".into());
+    }
+    receive(&tx, d, &payload)?;
+    link(&tx, d)?;
+    v.verify()?;
+    let merged = publish(
+        v,
+        &Change {
+            doc: d.clone(),
+            parents: version.heads.clone(),
+            time: chrono::Utc::now().timestamp_millis(),
+        },
+    )?;
+    remember(&tx, v, &d.id, &merged)?;
+    tx.commit().map_err(err)
 }

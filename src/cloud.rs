@@ -94,6 +94,7 @@ fn save_config(root: &Path, v: Option<&Vault>) -> Result<(), String> {
 #[derive(Default)]
 pub struct Cloud {
     pub busy: bool,
+    pub history: Option<Vec<mirror::Version>>,
     pub panel: bool,
     pub vault: Option<Vault>,
     pub status: String,
@@ -109,6 +110,7 @@ impl Cloud {
     }
     fn set(&mut self, v: Option<Vault>) -> Result<String, String> {
         save_config(&folder(), v.as_ref())?;
+        self.history = None;
         self.vault = v;
         Ok(if self.vault.is_some() {
             "폴더가 연결됐어요."
@@ -208,7 +210,9 @@ impl Studio {
         }
     }
     pub fn sync_cloud(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.cloud.busy {
+        if self.cloud.busy
+            || (self.cloud.panel && self.cloud.history.is_some() && self.desk.is_some())
+        {
             return;
         }
         let Some(v) = self.cloud.vault.clone().filter(|v| v.auto) else {
@@ -332,3 +336,99 @@ mod tests {
     }
 }
 mod mirror;
+
+impl Studio {
+    pub fn show_history(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.cloud.busy || !self.sync_note(cx) {
+            return;
+        }
+        let Some(v) = self.cloud.vault.clone() else {
+            return;
+        };
+        let selected = self
+            .desk
+            .as_ref()
+            .and_then(|d| d.editor.as_ref())
+            .map(|e| e.note.id.clone());
+        self.cloud.busy = true;
+        cx.notify();
+        cx.spawn_in(w, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { mirror::history(&v, selected.as_deref()) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.cloud.busy = false;
+                match result {
+                    Ok(items) if s.cloud.panel => {
+                        s.cloud.history = Some(items);
+                        s.cloud.status.clear();
+                    }
+                    Ok(_) => {}
+                    Err(msg) => s.cloud.status = msg,
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+    pub fn restore_version(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        if self.cloud.busy || !self.sync_note(cx) {
+            return;
+        }
+        let Some(version) = self.cloud.history.as_ref().and_then(|h| h.get(i)).cloned() else {
+            return;
+        };
+        let Some(v) = self.cloud.vault.clone() else {
+            return;
+        };
+        let prompt = w.prompt(
+            gpui::PromptLevel::Warning,
+            "이 버전을 사용하시겠어요?",
+            Some(&format!(
+                "{}\n{}\n선택한 내용이 새 버전으로 공유됩니다. 이전 기록은 유지됩니다.",
+                version.title, version.preview
+            )),
+            &["이 버전 사용", "취소"],
+            cx,
+        );
+        self.cloud.busy = true;
+        cx.notify();
+        cx.spawn_in(w, async move |this, cx| {
+            if !matches!(prompt.await, Ok(0)) {
+                let _ = this.update(cx, |s, cx| {
+                    s.cloud.busy = false;
+                    cx.notify()
+                });
+                return;
+            }
+            let id = version.id.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move { mirror::restore(&folder(), &v, &version) })
+                .await;
+            let _ = this.update_in(cx, |s, w, cx| {
+                s.cloud.busy = false;
+                s.cloud.history = None;
+                match result {
+                    Ok(()) => {
+                        s.cloud.status = "선택한 내용을 새 버전으로 저장했어요.".into();
+                        if let Some(d) = &mut s.desk {
+                            if let Err(msg) = d.refresh() {
+                                s.cloud.status = msg
+                            }
+                            if d.editor.as_ref().is_some_and(|e| {
+                                e.note.id == id && e.ai.is_none() && e.line.is_none()
+                            }) {
+                                s.select_note(&id, w, cx)
+                            }
+                        }
+                    }
+                    Err(msg) => s.cloud.status = msg,
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+}

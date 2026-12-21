@@ -265,6 +265,7 @@ impl Studio {
                     self.cloud.panel,
                 )
                 .on_click(cx.listener(|s, _, _, cx| {
+                    s.cloud.history = None;
                     s.cloud.panel = !s.cloud.panel;
                     if let Some(d) = &mut s.desk {
                         d.sharing_panel = false
